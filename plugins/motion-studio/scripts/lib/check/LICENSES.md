@@ -63,3 +63,68 @@ Mudanças em relação ao `look.py` original, feitas para o estúdio:
   JSON por formato e o registro no `production.json` são do estúdio. Saíram a
   folha de contato, a detecção de cortes, os quadros antes do corte e a
   auditoria de áudio do original.
+
+## cinetic (MIT)
+
+- Projeto: cinetic, <https://github.com/Leonxlnx/cinetic>,
+  commit `95252313ff821e8c450455e13bdf013acb557369`.
+- Licença: MIT. Aviso de copyright e de permissão do original:
+
+  ```
+  MIT License
+
+  Copyright (c) 2026 Leonxlnx
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
+### O que veio de onde
+
+| Arquivo daqui | Origem no cinetic |
+|---|---|
+| `movimento.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `measureMotion()` e seus auxiliares (`motionQuantile`, `motionGroups`, `motionPosition`): ruído e limiar de célula em movimento, cortes declarados e detectados, saltos, paradas secas, arrancadas do repouso, degraus e trechos parados |
+| `movimento-ffmpeg.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `motionFrames()`: luma de 160 px de largura com `scale=…:flags=area,format=gray` por pipe, diferença média por célula da grade 8×8 |
+
+### Notas de mudança
+
+Mudanças em relação ao `frames.mjs` original, feitas para o estúdio:
+
+- **Reescrita:** código novo em Node, separado em funções puras sobre os
+  quadros (`movimento.mjs`) e I/O (`movimento-ffmpeg.mjs`); nomes, padrões e
+  mensagens em pt-BR. Mantidos os limiares do original: ruído no quantil 0,2,
+  célula em movimento em `max(0,35, min(3, 4·ruído + 0,2))`, grupos de 2+
+  células, as janelas de 3, 4–6 e 10 quadros, trecho parado acima de 8
+  quadros e o 1,5 s final fora dos trechos parados.
+- **Taxa:** o vídeo é normalizado a 30 fps (`fps=30` antes do `scale`) e o
+  instante de cada quadro é `quadro / 30`. O original lê na taxa e nos
+  timestamps do arquivo; os limiares em quadros dele são pensados a 30 fps.
+- **Cortes declarados:** vêm de `EV.cuts` da timeline (em batidas),
+  convertidos em segundos pelo grid de `audio/beats.json` (ou pelo `BEAT`) e
+  em quadros da prévia (`relogio.mjs`, código do estúdio). A supressão em
+  volta de um corte declarado é a do original, mas a lista de cortes traz um
+  só por declarado (o original listava cada quadro com mudança a até 2
+  quadros dele).
+- **O que saiu:** as caudas de movimento (`tails`, `medianTail`), as manchas
+  pretas transitórias (`unpaintedRegions`), as estatísticas por ladrilho
+  16×16, o trecho (`--range`) com contexto e a linha de resumo em inglês. A
+  medição de vazios do estúdio (`vazios.mjs`) cobre os quadros chapados.
+- **Saída:** a medição só aponta: `aviso` com os achados ou `ok`, nunca
+  `falha`. Cada achado traz o tipo, os quadros, os segundos, as batidas, a
+  posição na grade e o corte mais próximo; o relatório JSON por formato e o
+  registro no `production.json` são do estúdio.
