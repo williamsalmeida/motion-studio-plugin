@@ -17,6 +17,27 @@ export const DURACAO_TOL_S = 0.15
 /** Loudness de entrega (LUFS integrado) e tolerância. */
 export const LUFS_ALVO = -14
 export const LUFS_TOL = 0.5
+/** Tolerância da taxa de quadros (fração do esperado). */
+export const FPS_TOL = 0.01
+
+/**
+ * A taxa lida confere com a do filme? Num GIF, o atraso de cada quadro é um
+ * número inteiro de centésimos de segundo: 30 fps (3,33 cs) sai como uma
+ * mistura de 3 e 4 cs, que o ffprobe lê como algo entre 25 e 33,3 fps. Vale
+ * qualquer taxa entre os dois atrasos inteiros vizinhos do esperado.
+ * @param {number} lida
+ * @param {number} esperada
+ * @param {boolean} gif
+ */
+export function taxaConfere(lida, esperada, gif) {
+  if (Math.abs(lida - esperada) <= FPS_TOL * esperada) return true
+  if (!gif) return false
+  const atraso = 100 / esperada
+  const min = 100 / Math.ceil(atraso)
+  const max = 100 / Math.max(1, Math.floor(atraso))
+  return lida >= min * (1 - FPS_TOL) && lida <= max * (1 + FPS_TOL)
+}
+
 /** Abaixo desta luma média em todos os quadros, o vídeo é todo preto. */
 const PRETO_MAX = 3
 
@@ -73,7 +94,7 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
     if (esperado.largura && (sonda.largura !== esperado.largura || sonda.altura !== esperado.altura)) {
       falha(`tamanho ${sonda.largura}×${sonda.altura} (o formato pede ${esperado.largura}×${esperado.altura})`, 'renderize o formato certo (--fmt) sem redimensionar depois.')
     }
-    if (esperado.fps && Math.abs((sonda.fps ?? 0) - esperado.fps) > 0.01 * esperado.fps) {
+    if (esperado.fps && !taxaConfere(sonda.fps ?? 0, esperado.fps, Boolean(sonda.gif))) {
       falha(`${num(sonda.fps ?? 0, 2).replace(/,00$/, '')} fps (o filme é ${esperado.fps} fps)`, 'renderize de novo com a taxa do timeline.js (FPS).')
     }
     if (!sonda.gif) {
@@ -113,7 +134,7 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
     return resultado('falha', problemas.map((p) => p.falha).join('; '), { comoResolver: problemas.map((p) => p.como).join(' '), numeros })
   }
   const partes = [seg(sonda.duracao)]
-  if (estrito) partes.push(`${sonda.largura}×${sonda.altura}`, `${sonda.fps} fps`)
+  if (estrito) partes.push(`${sonda.largura}×${sonda.altura}`, `${num(sonda.fps ?? 0, 2).replace(/,00$/, '')} fps`)
   if (estrito && !sonda.gif) partes.push(sonda.pixFmt, 'bt709')
   partes.push(sonda.temAudio ? `com áudio${lufs !== null && estrito ? ` ${num(lufs, 1)} LUFS` : ''}` : 'sem áudio')
   return resultado('ok', partes.join(', '), { numeros })

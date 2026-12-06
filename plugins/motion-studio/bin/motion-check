@@ -18,6 +18,7 @@ const { comoInstalarFfmpeg, ffmpegDisponivel } = await imp('check/ffmpeg.mjs')
 const { caminhoDaPrevia, caminhoDoRelatorio, caminhoParaRegistro, lerTimeline, mixDoFilme, renderFinalPadrao, timelineParaRelatorio } = await imp('check/filme.mjs')
 const { marcaDosFontes, sha1DoArquivo } = await imp('check/marca.mjs')
 const { MEDICOES_DO_MODO, medirArquivo, naoMedidas } = await imp('check/medir.mjs')
+const { perfilDaPeca } = await imp('check/perfil.mjs')
 const { renderizarPrevia } = await imp('check/previa.mjs')
 const { exigeAcao } = await imp('check/resultado.mjs')
 const { MEDICOES_DA_REVISAO, medirRevisao } = await imp('check/revisao.mjs')
@@ -37,9 +38,15 @@ motion-check <id> --final [--fmt 16x9[,9x16]|all] [--arquivo <caminho>] [--mudo]
                      formato da timeline) na forma estrita: duração, tamanho, taxa de
                      quadros, yuv420p, bt709, áudio e −14 LUFS; mais vazios e final
   --fmt              formatos a medir (padrão: todos os de FORMATS em timeline.js)
-  --arquivo          (final) mede este arquivo em vez do render padrão (um formato só)
+  --arquivo          (final) mede este arquivo em vez do render padrão (um formato só),
+                     como o GIF de um banner (num GIF não confere cor, áudio nem loudness)
   --mudo             (final) o filme não tem áudio de propósito: não exige áudio nem loudness
   --estudio <dir>    padrão: sobe a partir da pasta atual até achar films/
+
+Perfil da peça: sai das decisões objetivo e formato do registro (sem pergunta nova).
+  banner (contém "banner")             vazios só aponta (aviso); final não se aplica
+  loop (contém "loop" ou "vinheta")    final vira a emenda: o último quadro precisa levar ao primeiro
+  filme (o resto)                      como descrito acima
 
 Saída: 0 sem falha bloqueante · 1 com falha ou nao-mediu · 2 erro de uso ou de ambiente (nada gravado).`
 
@@ -94,7 +101,7 @@ function formatosAMedir(flags, timeline) {
  * Modo final: mede o arquivo entregue de cada formato. A marca é o sha1 dele.
  * @returns {Promise<Medido[]>}
  */
-async function medirEntregues({ estudio, id, flags, timeline, formatos }) {
+async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) {
   if (flags.arquivo && formatos.length > 1) throw new ErroUso(`--arquivo mede um formato só; diga qual com --fmt (${formatos.join(', ')})`)
   const alvos = formatos.map((fmt) => ({ fmt, arquivo: path.resolve(estudio, flags.arquivo ?? renderFinalPadrao(id, fmt)) }))
   const faltam = alvos.filter((a) => !fs.existsSync(a.arquivo))
@@ -110,6 +117,7 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos }) {
       ? await medirArquivo({
           arquivo,
           estrito: true,
+          perfil,
           esperado: { duracao: timeline.duracao, largura: timeline.formatos[fmt].W, altura: timeline.formatos[fmt].H, fps: timeline.fps, audio: !flags.mudo },
         })
       : { medicoes: naoMedidas(MEDICOES_DO_MODO.final, timeline.motivo) }
@@ -151,10 +159,10 @@ const PROXIMO_PASSO = {
 }
 
 /** Grava os relatórios e o registro, imprime o resumo e devolve o código de saída. */
-function registrar({ estudio, id, estado, modo, perfil, timeline, medidos }) {
+function registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos }) {
   const em = agora()
   const formatosGravados = {}
-  const linhas = [`motion-check ${id} · ${ROTULO_DO_MODO[modo]} · perfil ${perfil}`, '']
+  const linhas = [`motion-check ${id} · ${ROTULO_DO_MODO[modo]} · perfil ${perfil} (${porque})`, '']
   for (const { fmt, arquivo, medicoes, marca } of medidos) {
     const relatorio = caminhoDoRelatorio(id, modo, fmt).split(path.sep).join('/')
     const arquivoRegistro = caminhoParaRegistro(estudio, arquivo)
@@ -212,10 +220,10 @@ async function main() {
 
   const timeline = await lerTimeline(estudio, id)
   const formatos = formatosAMedir(flags, timeline)
-  // Perfil da peça (filme, banner, loop): por enquanto sempre filme.
-  const perfil = 'filme'
-  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos }) : await medirPrevias({ estudio, id, timeline, formatos, perfil })
-  return registrar({ estudio, id, estado, modo, perfil, timeline, medidos })
+  // Perfil da peça (filme, banner, loop): sai das decisões de objetivo e formato.
+  const { perfil, porque } = perfilDaPeca(estado)
+  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) : await medirPrevias({ estudio, id, timeline, formatos, perfil })
+  return registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos })
 }
 
 try {

@@ -22,8 +22,11 @@ export const ORDER = VO.blocks.map((b) => b.key)
 const HOLD = {}
 /** O corte acontece meia batida antes da voz: a imagem chega primeiro. */
 const CUT_LEAD = 0.5
-/** Batidas de tela depois da última palavra: o quadro final respira. */
-const TAIL = 6
+/**
+ * Batidas de tela depois da última palavra (o arredondamento à batida inteira
+ * leva a 1–2): o filme termina em movimento, nunca parado mais que ~1 s.
+ */
+const TAIL = 1
 /** Blocos em que o título da tela é a própria frase falada: sem legenda por baixo. */
 const SEM_LEGENDA = new Set(['closing'])
 
@@ -77,7 +80,8 @@ export const EV = {
   openLine: at('opening', 'Troque'),
   // A marca começa a subir durante o whip de entrada: o corte já chega com conteúdo.
   closeMark: S('closing') - 0.5,
-  closeRule: at('closing', 'estúdio'),
+  // Último evento na última palavra: o filme termina em movimento.
+  closeRule: at('closing', 'motion.'),
   /** Cortes entre cenas: o whoosh termina exatamente neles. */
   cuts: ORDER.slice(1).map((key) => SECTIONS[key][0]),
 }

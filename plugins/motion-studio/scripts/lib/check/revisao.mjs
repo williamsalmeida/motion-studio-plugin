@@ -21,7 +21,7 @@ import { medirSlide } from './slide.mjs'
  *   estudio: string,
  *   id: string,
  *   fmt: string,
- *   perfil: string,
+ *   perfil: import('./perfil.mjs').Perfil,
  *   timeline: import('./filme.mjs').TimelineOk,
  *   previa: { ok: true, arquivo: string } | { ok: false, motivo: string, comoResolver: string },
  *   temMix: boolean,
@@ -39,7 +39,7 @@ export const MEDIDORES_DA_REVISAO = [
     nomes: ['video', 'vazios', 'final'],
     precisaDaPrevia: true,
     medir: async (ctx) =>
-      (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
+      (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, perfil: ctx.perfil, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
   },
   {
     // Só aponta. Lê a página do filme no navegador, não a prévia.
