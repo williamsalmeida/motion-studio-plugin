@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { ACHADOS_NO_RESUMO, r3 } from './auxiliares.mjs'
 import { abrirNavegador, servirEstudio } from './navegador.mjs'
 import { resultado, seg } from './resultado.mjs'
 import { lerAmostras } from './slide-pagina.mjs'
@@ -17,8 +18,6 @@ import { avaliarSlide } from './slide-regras.mjs'
 export const MAX_AMOSTRAS = 48
 /** Distância da segunda leitura, em segundos. */
 export const SEGUNDA_LEITURA_S = 0.1
-
-const r3 = (v) => Math.round(v * 1000) / 1000
 
 /**
  * Instantes a ler. Com o relógio do filme (grid medido ou BEAT), um no meio de
@@ -52,9 +51,6 @@ function descrever(a) {
   return `${a.regra} ${a.nome} "${a.texto}" ${a.posicao} em ${instante(primeiro)}${mais}`
 }
 
-/** Quantos achados entram no resumo do terminal; o resto fica no relatório. */
-const NO_RESUMO = 3
-
 /**
  * @param {{ achados: import('./slide-regras.mjs').Achado[], amostras: number, isentos: { legenda: number, ui: number }, imagensQuebradas?: string[] }} entrada
  *   isentos: leituras de texto de legenda e de UI do produto que as regras pularam;
@@ -67,7 +63,7 @@ export function resultadoDoSlide({ achados, amostras, isentos, imagensQuebradas 
     ? `; ${plural(imagensQuebradas.length, 'imagem da página não decodificou', 'imagens da página não decodificaram')} (ver o relatório)`
     : ''
   if (!achados.length) return resultado('ok', `nada com cara de slide em ${amostras} amostras${quebradas}`, { numeros })
-  const citados = achados.slice(0, NO_RESUMO).map(descrever)
+  const citados = achados.slice(0, ACHADOS_NO_RESUMO).map(descrever)
   const resto = achados.length - citados.length
   const resumo = `${plural(achados.length, 'achado', 'achados')}: ${citados.join('; ')}${resto ? `; e mais ${plural(resto, 'achado', 'achados')} (ver o relatório)` : ''}${quebradas}`
   return resultado('aviso', resumo, {

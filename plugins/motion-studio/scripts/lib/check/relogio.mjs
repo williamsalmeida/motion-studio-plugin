@@ -1,13 +1,12 @@
 // Relógio do filme para o motion-check: batidas ↔ segundos, do mesmo jeito que
 // o makeBeatClock da timeline do kit (grid medido em audio/beats.json quando
 // há, senão o BEAT teórico). Puro: quem lê os arquivos passa os valores.
+import { positivo } from './auxiliares.mjs'
 import { num, trecho } from './resultado.mjs'
 
 /**
  * @typedef {{ segundos: (batida: number) => number, batida: (segundos: number) => number }} Relogio
  */
-
-const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 /**
  * @param {Record<string, unknown>} timeline o módulo da timeline (usa BEAT)

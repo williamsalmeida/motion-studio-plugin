@@ -7,6 +7,7 @@
 // lerEmenda) e compara a emenda (último → primeiro) com o último passo do
 // próprio filme (penúltimo → último), para um loop rápido ser julgado pelo
 // movimento dele.
+import { pct } from './auxiliares.mjs'
 import { resultado } from './resultado.mjs'
 
 /** Lado da célula comparada (px). */
@@ -60,7 +61,6 @@ function diferenca(a, b, largura, altura) {
   return { media: soma / (colunas * linhas * porCelula), celula: pior }
 }
 
-const pct = (v, casas) => `${(v * 100).toFixed(casas).replace('.', ',')} %`
 const descrever = ({ media, celula }) => `média ${pct(media, 1)}, pior célula ${pct(celula, 0)}`
 
 const COMO_RESOLVER =

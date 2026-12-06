@@ -26,6 +26,7 @@
 // 56 px (C1, C2, C4 versão, C5, C6, C7); título, 54 px ou mais (C7, D1, T1);
 // contador e metadado, até 64,8 px (C3, C4).
 
+import { escala1080, pct, r3 } from './auxiliares.mjs'
 import { num, seg } from './resultado.mjs'
 
 /**
@@ -59,7 +60,7 @@ import { num, seg } from './resultado.mjs'
 export const TEXTO_PEQUENO_PX = 56
 
 /** Tamanho do texto em pixels de um quadro de 1080 p (medido no lado curto, vale para 16:9 e 9:16). */
-export const tamanho1080 = (b, { W, H }) => (b.fs * H * 1080) / Math.min(W, H)
+export const tamanho1080 = (b, leitura) => (b.fs * leitura.H) / escala1080(leitura)
 
 /** @param {Bloco} b @param {Leitura} l */
 export const pequeno = (b, l) => tamanho1080(b, l) < TEXTO_PEQUENO_PX
@@ -104,11 +105,6 @@ const TITULO_MIN_PX = 0.05 * 1080
 /** Quantas letras o texto tem (com acento). */
 const letras = (texto) => texto.replace(/[^\p{L}]/gu, '').length
 
-/** Fração como porcentagem inteira ("62 %"). */
-const pct = (v) => `${Math.round(v * 100)} %`
-
-/** Pixels do quadro por pixel de um quadro de 1080 p (lado curto). */
-export const escala = ({ W, H }) => Math.min(W, H) / 1080
 
 /** Forma fora de mídia, legenda, UI do produto e cartões: as que as regras de layout olham. */
 export const formaLivre = (s) => !s.midia && !s.superficie && !s.propriaSuperficie && !s.marca
@@ -197,7 +193,7 @@ function tituloDigitado({ t, leitura, tSeguinte, seguinte }) {
     }
     const px = b.fs * antes.H
     const cursor = antes.formas.find(
-      (f) => formaLivre(f) && f.w <= 0.012 * 1920 * escala(antes) && f.h >= px * 0.6 && f.h <= px * 2.4 && f.x0 - b.x1 > -0.006 && f.x0 - b.x1 < 0.03 && f.y0 < b.y1 && f.y1 > b.y0 && f.alfa >= 0.3,
+      (f) => formaLivre(f) && f.w <= 0.012 * 1920 * escala1080(antes) && f.h >= px * 0.6 && f.h <= px * 2.4 && f.x0 - b.x1 > -0.006 && f.x0 - b.x1 < 0.03 && f.y0 < b.y1 && f.y1 > b.y0 && f.alfa >= 0.3,
     )
     if (cursor || /[|▌█▍_]$/.test(b.texto)) {
       achados.push({ bloco: b, chave: `cursor ${b.texto.slice(0, 20)}`, nota: 'cursor ao lado de um texto do tamanho de título' })
@@ -268,7 +264,7 @@ function cartoesGenericos({ leitura }) {
     const zinc = ZINC.some((k) => Math.hypot(b.cor[0] - k[0], b.cor[1] - k[1], b.cor[2] - k[2]) <= 10) && b.cor[3] >= 0.5
     if (zinc && b.superficie) somar(b.superficie, 'cinza zinc', b.texto, b, b.capturada)
   }
-  const k = escala(leitura)
+  const k = escala1080(leitura)
   for (const f of leitura.formas) {
     if (f.midia || f.h < 5 * k || f.h > 15 * k || Math.abs(f.w - f.h) > 2 * k || f.raioPct < 45 || f.alfa < 0.5) continue
     const { cy } = centro(f)
@@ -308,7 +304,7 @@ function barrasDeBorda(leitura) {
     if (w >= 0.6 && h <= 0.14 && faixa && (forma.alfa >= 0.1 || forma.borda) && !(w >= 0.9 && h >= 0.9)) {
       return [{ forma, chave: `faixa ${forma.id}`, nota: `faixa de ${pct(w)} da largura ${lado} (${forma.alfa >= 0.1 ? 'preenchida' : 'com borda'})` }]
     }
-    if (w >= 0.5 && forma.h <= 4 * escala(leitura) && perto) return [{ forma, chave: `fio ${forma.id}`, nota: `fio de ${pct(w)} da largura ${lado}` }]
+    if (w >= 0.5 && forma.h <= 4 * escala1080(leitura) && perto) return [{ forma, chave: `fio ${forma.id}`, nota: `fio de ${pct(w)} da largura ${lado}` }]
     return []
   })
 }
@@ -438,7 +434,6 @@ export const REGRAS_DO_SLIDE = [
   },
 ]
 
-const r3 = (v) => Math.round(v * 1000) / 1000
 const caixaDe = (c) => ({ x0: r3(c.x0), y0: r3(c.y0), x1: r3(c.x1), y1: r3(c.y1) })
 
 /** Posição de uma caixa no quadro, em palavras ("no alto à esquerda"). */

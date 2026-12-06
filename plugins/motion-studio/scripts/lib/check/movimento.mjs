@@ -10,6 +10,7 @@
 // Unidade de tudo: diferença absoluta média de luma (0–255) por célula de uma
 // grade 8×8, entre um quadro e o anterior. Funções puras: os testes passam
 // quadros sintéticos; a decodificação fica em movimento-ffmpeg.mjs.
+import { ACHADOS_NO_RESUMO } from './auxiliares.mjs'
 import { naBatida } from './relogio.mjs'
 import { resultado, trecho } from './resultado.mjs'
 
@@ -290,8 +291,6 @@ const TIPOS = [
   { lista: 'parados', tipo: 'parado', nome: ['trecho parado', 'trechos parados'] },
 ]
 const NOME_DO_TIPO = Object.fromEntries(TIPOS.map((t) => [t.tipo, t.nome[0]]))
-/** Quantos achados entram no resumo do terminal (o relatório traz todos). */
-const NO_RESUMO = 3
 
 /**
  * @typedef {{
@@ -356,8 +355,8 @@ export function medirMovimento({ dados, declarados = [], relogio = null }) {
   // No terminal, os padrões de movimento antes dos trechos parados (que são mais comuns).
   const ordem = (x) => TIPOS.findIndex((t) => t.tipo === x.tipo)
   const destaques = [...achados].sort((x, y) => ordem(x) - ordem(y) || x.quadros[0] - y.quadros[0])
-  const mais = achados.length > NO_RESUMO ? `; mais ${achados.length - NO_RESUMO} no relatório` : ''
-  return resultado('aviso', `${achados.length} achado(s) para conferir: ${contagem.join(', ')}. ${destaques.slice(0, NO_RESUMO).map(local).join('; ')}${mais}`, {
+  const mais = achados.length > ACHADOS_NO_RESUMO ? `; mais ${achados.length - ACHADOS_NO_RESUMO} no relatório` : ''
+  return resultado('aviso', `${achados.length} achado(s) para conferir: ${contagem.join(', ')}. ${destaques.slice(0, ACHADOS_NO_RESUMO).map(local).join('; ')}${mais}`, {
     onde: achados.map((x) => ({ de: x.segundos[0], ate: x.segundos[1] })),
     comoResolver:
       'só aponta, não bloqueia. Confira os quadros desses instantes: salto e arrancada costumam ser keyframe sem easing ou elemento que entra sem transição; ' +

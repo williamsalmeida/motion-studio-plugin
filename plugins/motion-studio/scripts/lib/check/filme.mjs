@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { positivo } from './auxiliares.mjs'
 import { relogioDoFilme } from './relogio.mjs'
 
 /**
@@ -18,8 +19,6 @@ import { relogioDoFilme } from './relogio.mjs'
  * @typedef {{ ok: true, duracao: number, fps: number, formatos: Record<string, { W: number, H: number }>, modulo: Record<string, unknown> }} TimelineOk
  * @typedef {{ ok: false, motivo: string }} TimelineFora
  */
-
-const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 /**
  * Lê a timeline do filme. Nunca lança: um filme fora do contrato volta com o motivo.
