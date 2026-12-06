@@ -35,6 +35,10 @@ código, como as licenças pedem.
 | `vazios.mjs` | `scripts/look.py`, gate G2 (sem quadro vazio) |
 | `final.mjs` | `scripts/look.py`, gate G3 (tempo parado no fim) |
 | `ffmpeg.mjs` | `scripts/look.py`, `probe()`, a decodificação por pipe e a leitura do `ebur128` |
+| `slide-pagina.mjs` | `scripts/lint.mjs`, `window.__lintScan()`: blocos de texto, formas e superfícies lidos do DOM |
+| `slide-regras.mjs` | `scripts/lint.mjs`, `evalSample()`: as regras C1 (rótulo de canto) e C3 (contador de capítulo), a leitura estável e a junção dos achados (`addHit`) |
+| `slide.mjs` | `scripts/lint.mjs`, a amostragem com leitura dupla (t e t + 0,1 s) |
+| `navegador.mjs` | o servidor estático do `render.mjs` do kit (do estúdio, não do motionmaxxing) |
 
 ### Notas de mudança (exigidas pela Apache-2.0, seção 4b)
 
@@ -63,6 +67,32 @@ Mudanças em relação ao `look.py` original, feitas para o estúdio:
   JSON por formato e o registro no `production.json` são do estúdio. Saíram a
   folha de contato, a detecção de cortes, os quadros antes do corte e a
   auditoria de áudio do original.
+
+Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
+
+- **Linguagem e navegador:** a extração roda no Chromium do Playwright do
+  estúdio, não por CDP direto. A página é a do filme (`films/<id>/index.html`),
+  servida por um servidor local preso à raiz do estúdio, e o instante se
+  escolhe com `window.seek(t)` mais dois quadros pintados (o protocolo do
+  `render.mjs` do kit), em vez de `__seek`, `__timelines` ou GSAP.
+- **Amostragem:** uma amostra por batida, no meio dela (`BEAT` da timeline),
+  no máximo 48, espalhadas pelo filme inteiro. Sem `BEAT`, a do original
+  (entre 12 e 36). A segunda leitura (0,1 s depois, ou antes no fim) é a do
+  original.
+- **Tamanho de texto:** "pequeno" é abaixo de 56 px num quadro de 1080 p,
+  medido no lado curto (vale para 16:9 e 9:16), no lugar de 4 % da altura.
+  O contador de capítulo mantém o teto do original (6 % da altura de um
+  quadro de 1080 p, 64,8 px), e o "01" solto exige texto pequeno.
+- **Português:** o contador de capítulo também reconhece capítulo, cena, ato,
+  passo, parte, etapa, episódio, filme, tomada, compasso e batida, e aceita
+  letras acentuadas onde o original pedia `[A-Za-z]`.
+- **Isenções:** além do `data-ui` e dos cartões do original, a legenda
+  (`data-legenda`, que o kit põe nas legendas) conta como superfície e fica
+  fora das regras de rótulo e layout.
+- **Saída:** tudo é indicativo (estado `aviso`, nunca bloqueia); cada achado
+  traz a regra, os instantes em segundos e batidas, o texto, a caixa e a
+  posição no quadro em palavras. As demais regras (C2, C4–C7, D1, P1, T1,
+  V1–V5) ainda não foram portadas.
 
 ## cinetic (MIT)
 

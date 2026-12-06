@@ -14,6 +14,7 @@
 import { medirArquivo, naoMedidas } from './medir.mjs'
 import { medirMovimentoDaPrevia } from './movimento-ffmpeg.mjs'
 import { resultado } from './resultado.mjs'
+import { medirSlide } from './slide.mjs'
 
 /**
  * @typedef {import('./resultado.mjs').Resultado} Resultado
@@ -46,6 +47,12 @@ export const MEDIDORES_DA_REVISAO = [
     nomes: ['movimento'],
     precisaDaPrevia: true,
     medir: async (ctx) => ({ movimento: await medirMovimentoDaPrevia(ctx) }),
+  },
+  {
+    // Só aponta. Lê a página do filme no navegador, não a prévia.
+    nomes: ['slide'],
+    precisaDaPrevia: false,
+    medir: async (ctx) => ({ slide: await medirSlide(ctx) }),
   },
 ]
 

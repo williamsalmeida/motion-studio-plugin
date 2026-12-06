@@ -1,0 +1,148 @@
+// Regras do verificador de slide (porta do G5 de `scripts/lint.mjs` do
+// motionmaxxing; ver LICENSES.md). Puras: recebem as leituras da página que a
+// extração (slide-pagina.mjs) devolve e dizem o que tem cara de slide. Só
+// apontam; nunca bloqueiam.
+//
+// Para somar uma regra, acrescente um item em REGRAS_DO_SLIDE:
+//
+//   { id: 'C2', nome: 'caixa-alta espaçada', avaliar: (amostra) => [{ bloco, nota? }] }
+//   { id: 'P1', nome: 'barra de progresso', avaliarFilme: (amostras) => [{ forma, chave, instantes, nota? }] }
+//
+// - `avaliar` roda em cada amostra e devolve o que achou nela; o instante vem
+//   da amostra. `avaliarFilme` vê todas as amostras de uma vez (séries, como a
+//   barra que cresce) e diz os instantes de cada achado.
+// - Um achado aponta um `bloco` (texto) ou uma `forma`, ou traz `texto` e
+//   `caixa` prontos. Achados da mesma regra com a mesma `chave` (padrão: o
+//   texto) viram um só, com todos os instantes.
+// - Isenção: texto de legenda, da UI do produto (`data-ui`) ou de um cartão
+//   (superfície) não entra nas regras de rótulo e de layout. Use `livres(leitura)`.
+//
+// Unidades (as do original): coordenadas em fração do quadro (0–1), `fs` em
+// fração da altura. O tamanho de texto do estúdio é em pixels de um quadro de
+// 1080 p (lado curto): `tamanho1080(bloco, leitura)`.
+
+/**
+ * @typedef {{ x0: number, y0: number, x1: number, y1: number }} Caixa  frações do quadro
+ * @typedef {Caixa & {
+ *   id: number, texto: string, fs: number, ls: number, caixaAlta: boolean, mono: boolean, peso: number,
+ *   cor: [number, number, number, number], alinhamento: string, linhas: number,
+ *   superficie: number, capturada: boolean, marca: 'legenda'|'ui'|null, trecho: string,
+ * }} Bloco
+ *   fs: tamanho da fonte / altura do quadro; ls: espaçamento entre letras em em;
+ *   cor: rgb e alfa já multiplicado pela opacidade; alinhamento: text-align do contêiner;
+ *   linhas: linhas de texto; superficie: id do cartão/UI que contém o texto (0 = solto);
+ *   capturada: dentro de [data-ui="captured"]; marca: legenda ([data-legenda]) ou UI do produto ([data-ui])
+ * @typedef {Caixa & {
+ *   id: number, tag: string, trecho: string, w: number, h: number, preenchida: boolean, alfa: number,
+ *   fundo: [number, number, number], borda: boolean, midia: boolean, raioPct: number,
+ *   superficie: number, propriaSuperficie: boolean, marca: 'legenda'|'ui'|null,
+ * }} Forma
+ *   w, h em pixels; alfa: do fundo, vezes a opacidade; raioPct: raio do canto em % do lado menor;
+ *   superficie: id do cartão que contém a forma (0 = solta); propriaSuperficie: ela mesma é um cartão
+ * @typedef {{ W: number, H: number, blocos: Bloco[], formas: Forma[], superficies: Array<Caixa & { id: number }> }} Leitura
+ * @typedef {{ t: number, batida: number|null, leitura: Leitura, tSeguinte: number, seguinte: Leitura }} Amostra
+ *   seguinte: a leitura 0,1 s depois (no fim do filme, 0,1 s antes), para separar o parado do que se move
+ * @typedef {{ t: number, batida: number|null }} Instante
+ * @typedef {{ bloco?: Bloco, forma?: Forma, texto?: string, caixa?: Caixa, chave?: string, nota?: string, instantes?: Instante[] }} AchadoDaRegra
+ * @typedef {{ id: string, nome: string, avaliar?: (amostra: Amostra) => AchadoDaRegra[], avaliarFilme?: (amostras: Amostra[]) => AchadoDaRegra[] }} Regra
+ * @typedef {{ regra: string, nome: string, texto: string, caixa: Caixa, posicao: string, nota?: string, instantes: Instante[] }} Achado
+ */
+
+/** Texto pequeno no estúdio: abaixo de 56 px num quadro de 1080 p (a legenda do kit tem 40 px). */
+export const TEXTO_PEQUENO_PX = 56
+
+/** Tamanho do texto em pixels de um quadro de 1080 p (medido no lado curto, vale para 16:9 e 9:16). */
+export const tamanho1080 = (b, { W, H }) => (b.fs * H * 1080) / Math.min(W, H)
+
+/** @param {Bloco} b @param {Leitura} l */
+export const pequeno = (b, l) => tamanho1080(b, l) < TEXTO_PEQUENO_PX
+
+/** Texto fora de legenda, UI do produto e cartões: o único que as regras de rótulo e layout olham. */
+export const livres = (leitura) => leitura.blocos.filter((b) => !b.superficie && !b.marca)
+
+export const centro = (c) => ({ cx: (c.x0 + c.x1) / 2, cy: (c.y0 + c.y1) / 2 })
+
+/** Parado: o mesmo texto quase no mesmo lugar na leitura seguinte (o que voa pelo canto não conta). */
+export const estavel = (b, seguinte) => seguinte.blocos.some((o) => o.texto === b.texto && Math.abs(o.x0 - b.x0) < 0.006 && Math.abs(o.y0 - b.y0) < 0.006)
+
+/** Padrões de texto do original, com os equivalentes em português. */
+export const RX = {
+  contadorNumero: /^\s*0?\d{1,2}\s*(?:[/—–·]|-(?=\s*\p{L}{3,}))\s*(?:0?\d{1,2}\b|\p{L}{3,})/u,
+  contadorPalavra:
+    /(?<!\p{L})(chapter|scene|act|step|part|film|episode|shot|take|bar|beat|cap[ií]tulo|cena|ato|passo|parte|etapa|epis[óo]dio|filme|tomada|compasso|batida)\s*0?\d/iu,
+  contadorSolto: /^\s*0\d\s*$/,
+  vinteEQuatroPorSete: /^\s*24\s*\/\s*7\b/,
+}
+
+/** C3: maior tamanho de um contador (0,06 da altura no original = 64,8 px em 1080 p). */
+const CONTADOR_MAX_PX = 0.06 * 1080
+
+/** @type {Regra[]} */
+export const REGRAS_DO_SLIDE = [
+  {
+    // C1: rótulo pequeno e parado num canto ou colado na borda do quadro.
+    id: 'C1',
+    nome: 'rótulo de canto',
+    avaliar: ({ leitura, seguinte }) =>
+      livres(leitura)
+        .filter((b) => {
+          const { cx, cy } = centro(b)
+          const canto = (cx < 0.2 || cx > 0.8) && (cy < 0.14 || cy > 0.86)
+          const borda = b.y1 < 0.07 || b.y0 > 0.93 || b.x1 < 0.05 || b.x0 > 0.95
+          return pequeno(b, leitura) && (canto || borda) && estavel(b, seguinte)
+        })
+        .map((bloco) => ({ bloco })),
+  },
+  {
+    // C3: índice de capítulo ou de cena ("02 / 05", "01 — PRIMEIRO ATO", "Capítulo 3", "01").
+    id: 'C3',
+    nome: 'contador de capítulo',
+    avaliar: ({ leitura }) =>
+      livres(leitura)
+        .filter((b) => {
+          if (tamanho1080(b, leitura) > CONTADOR_MAX_PX || RX.vinteEQuatroPorSete.test(b.texto)) return false
+          return RX.contadorNumero.test(b.texto) || RX.contadorPalavra.test(b.texto) || (pequeno(b, leitura) && RX.contadorSolto.test(b.texto))
+        })
+        .map((bloco) => ({ bloco })),
+  },
+]
+
+const r3 = (v) => Math.round(v * 1000) / 1000
+const caixaDe = (c) => ({ x0: r3(c.x0), y0: r3(c.y0), x1: r3(c.x1), y1: r3(c.y1) })
+
+/** Posição de uma caixa no quadro, em palavras ("no alto à esquerda"). */
+export function posicaoNoQuadro(caixa) {
+  const { cx, cy } = centro(caixa)
+  const v = cy < 1 / 3 ? 'no alto' : cy > 2 / 3 ? 'embaixo' : 'no meio'
+  const h = cx < 1 / 3 ? 'à esquerda' : cx > 2 / 3 ? 'à direita' : 'no centro'
+  return v === 'no meio' && h === 'no centro' ? 'no centro' : `${v} ${h}`
+}
+
+/**
+ * Roda as regras sobre as amostras e junta os achados por regra e chave.
+ * @param {Amostra[]} amostras
+ * @param {Regra[]} [regras]
+ * @returns {Achado[]}
+ */
+export function avaliarSlide(amostras, regras = REGRAS_DO_SLIDE) {
+  /** @type {Map<string, Achado>} */
+  const achados = new Map()
+  const somar = (regra, achado, instantes) => {
+    const alvo = achado.bloco ?? achado.forma
+    const texto = achado.texto ?? achado.bloco?.texto ?? achado.forma?.trecho ?? ''
+    const chave = `${regra.id}\u0000${achado.chave ?? texto}`
+    const antes = achados.get(chave)
+    if (antes) {
+      const novos = instantes.filter((i) => !antes.instantes.some((j) => j.t === i.t))
+      achados.set(chave, { ...antes, instantes: [...antes.instantes, ...novos] })
+      return
+    }
+    const caixa = caixaDe(achado.caixa ?? alvo)
+    achados.set(chave, { regra: regra.id, nome: regra.nome, texto, caixa, posicao: posicaoNoQuadro(caixa), ...(achado.nota ? { nota: achado.nota } : {}), instantes })
+  }
+  for (const regra of regras) {
+    for (const a of amostras) for (const achado of regra.avaliar?.(a) ?? []) somar(regra, achado, achado.instantes ?? [{ t: a.t, batida: a.batida }])
+    for (const achado of regra.avaliarFilme?.(amostras) ?? []) somar(regra, achado, achado.instantes ?? [])
+  }
+  return [...achados.values()]
+}
