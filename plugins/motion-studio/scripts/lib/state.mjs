@@ -6,6 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
+import { ErroProducao } from './erros.mjs'
+import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao } from './verificacoes.mjs'
+
+export { ErroProducao }
 
 export const VERSAO = 1
 export const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/
@@ -19,10 +23,10 @@ export const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/
  *   aprovacoes: Record<string, { em: string, nota: string }>,
  *   rodadas: Array<{ n: number, fase: string, pedidos: string[], em: string }>,
  *   marcos: Record<string, { em: string, nota?: string }>,
+ *   verificacoes?: import('./verificacoes.mjs').Verificacoes,
  * }} Producao
+ * `verificacoes` é opcional: registros antigos sem ele continuam válidos.
  */
-
-export class ErroProducao extends Error {}
 
 /** Sobe a partir de `inicio` até achar a raiz do estúdio (a pasta que tem films/). */
 export function acharEstudio(inicio) {
@@ -138,13 +142,25 @@ export function aprovar(estado, { fase, nota, em }) {
   return { ...estado, aprovacoes: { ...estado.aprovacoes, [fase]: { em, nota: nota.trim() } } }
 }
 
-/** Marca render ou entrega como concluídos (exige o portão anterior aprovado). */
-export function concluir(estado, { fase, nota, em }) {
+/**
+ * Marca render ou entrega como concluídos (exige o portão anterior aprovado).
+ * O render exige também a verificação final: em cada formato do filme, a marca
+ * do arquivo atual igual à medida e cada medição que bloqueia `ok`. Quem calcula
+ * `marcasAtuais` ({ <fmt>: sha1 | null }) é o CLI.
+ * @param {Producao} estado
+ * @param {{ fase: string, nota?: string, em: string, marcasAtuais?: Record<string, string|null> }} opcoes
+ * @returns {Producao}
+ */
+export function concluir(estado, { fase, nota, em, marcasAtuais }) {
   const def = fasePorId(fase)
   if (!def || def.portao) throw new ErroProducao(`concluir vale só para: render, entrega`)
   const ordem = fasesDo(estado.narrado)
   const antes = ordem.slice(0, ordem.indexOf(def)).filter((f) => (f.portao ? !estado.aprovacoes[f.id] : !estado.marcos[f.id]))
   if (antes.length) throw new ErroProducao(`antes de concluir "${fase}" falta: ${antes.map((f) => f.id).join(', ')}`)
+  if (fase === 'render') {
+    const pend = pendenciasDeVerificacao(estado, { modo: 'final', marcasAtuais: marcasAtuais ?? {} })
+    if (pend.length) throw new ErroProducao(`concluir render recusado: ${mensagemDeRecusa(estado.filme, 'final', pend)}`)
+  }
   return { ...estado, marcos: { ...estado.marcos, [fase]: { em, ...(nota ? { nota: nota.trim() } : {}) } } }
 }
 
@@ -196,5 +212,7 @@ export function relatorio(estado) {
   if (estado.rodadas.length) linhas.push('## Rodadas', '', ...estado.rodadas.map((r) => `- **Rodada ${r.n}** (${r.em}, a partir de ${r.fase}): ${r.pedidos.join('; ')}`), '')
   const aprov = Object.entries(estado.aprovacoes)
   if (aprov.length) linhas.push('## Aprovações', '', ...aprov.map(([f, a]) => `- **${f}** em ${a.em}: "${a.nota}"`), '')
+  const verif = linhasDasVerificacoes(estado, { detalhes: true })
+  if (verif.length) linhas.push('## Verificações', '', ...verif.map((l) => l.replace(/^( *)/, '$1- ')), '')
   return `${linhas.join('\n').trimEnd()}\n`
 }
