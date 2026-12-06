@@ -9,7 +9,7 @@ import { describe, test } from 'node:test'
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { ErroProducao, aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
 import { aprovarFase } from './apoio/producao.mjs'
-import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
+import { linhasDasVerificacoes, registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-12-06 10:00'
 const MARCA = 'a'.repeat(40)
@@ -44,6 +44,28 @@ describe('registrarVerificacao', () => {
     const v = verificar(verificar(animaticAprovado(), { '16x9': formato('16x9'), '9x16': formato('9x16') }), { '9x16': formato('9x16', { marca: OUTRA }) })
     assert.equal(v.verificacoes.final.formatos['16x9'].marca, MARCA)
     assert.equal(v.verificacoes.final.formatos['9x16'].marca, OUTRA)
+  })
+
+  test('cada formato guarda quando e com que perfil foi medido; o topo é a última rodada', () => {
+    const DEPOIS = '2026-12-07 09:00'
+    const primeiro = verificar(animaticAprovado(), { '16x9': formato('16x9') })
+    const v = registrarVerificacao(primeiro, { modo: 'final', em: DEPOIS, perfil: 'banner', formatos: { '9x16': formato('9x16') } })
+    assert.equal(v.verificacoes.final.formatos['16x9'].em, EM)
+    assert.equal(v.verificacoes.final.formatos['16x9'].perfil, 'filme')
+    assert.equal(v.verificacoes.final.formatos['9x16'].em, DEPOIS)
+    assert.equal(v.verificacoes.final.formatos['9x16'].perfil, 'banner')
+    assert.equal(v.verificacoes.final.em, DEPOIS)
+    assert.equal(v.verificacoes.final.perfil, 'banner')
+    const linhas = linhasDasVerificacoes(v)
+    assert.ok(linhas.some((l) => /16x9 \(2026-12-06 10:00, perfil filme\):/.test(l)), linhas.join('\n'))
+    assert.ok(linhas.some((l) => /9x16 \(2026-12-07 09:00, perfil banner\):/.test(l)), linhas.join('\n'))
+  })
+
+  test('registro antigo, sem em e perfil no formato, mostra os do topo', () => {
+    const v = verificar(animaticAprovado(), { '16x9': formato('16x9') })
+    const { em, perfil, ...semDados } = v.verificacoes.final.formatos['16x9']
+    const antigo = { ...v, verificacoes: { final: { ...v.verificacoes.final, formatos: { '16x9': semDados } } } }
+    assert.ok(linhasDasVerificacoes(antigo).some((l) => /16x9 \(2026-12-06 10:00, perfil filme\):/.test(l)))
   })
 
   test('recusa modo, estado ou formato malformados', () => {
@@ -131,7 +153,8 @@ test('relatório mostra as verificações por modo e formato', () => {
   const e = verificar(animaticAprovado(), { '16x9': formato('16x9', { medicoes: { vazios: { estado: 'falha', resumo: '1,00–2,00 s chapado' } } }) })
   const md = relatorio(e)
   assert.match(md, /## Verificações/)
-  assert.match(md, /final.*2026-12-06 10:00.*perfil filme/)
+  assert.match(md, /verificação final/)
+  assert.match(md, /16x9 \(2026-12-06 10:00, perfil filme\)/)
   assert.match(md, /16x9.*video ok.*vazios falha.*final ok/)
   assert.match(md, /vazios: 1,00–2,00 s chapado/)
 })

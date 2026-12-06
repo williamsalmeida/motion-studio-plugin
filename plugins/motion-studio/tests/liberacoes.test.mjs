@@ -166,7 +166,7 @@ describe('status e relatório', () => {
 
   test('as linhas do status dizem o que passou, o que falhou e o que o usuário liberou, com a nota', () => {
     const linhas = linhasDasVerificacoes(comLiberacao()).join('\n')
-    assert.match(linhas, /16x9: video ok · vazios falha \(liberado\) · final falha/)
+    assert.match(linhas, /16x9 \(2026-12-06 10:00, perfil filme\): video ok · vazios falha \(liberado\) · final falha/)
     assert.match(linhas, /vazios liberado pelo usuário em 2026-12-06 11:00: "o fundo chapado é de propósito, pode seguir"/)
   })
 
@@ -180,7 +180,7 @@ describe('status e relatório', () => {
   test('o relatório lista as verificações com as liberações e a nota', () => {
     const md = relatorio(comLiberacao())
     assert.match(md, /## Verificações/)
-    assert.match(md, /- 16x9: video ok · vazios falha \(liberado\) · final falha/)
+    assert.match(md, /- 16x9 \(2026-12-06 10:00, perfil filme\): video ok · vazios falha \(liberado\) · final falha/)
     assert.match(md, /- vazios liberado pelo usuário em 2026-12-06 11:00: "o fundo chapado é de propósito, pode seguir"/)
     assert.match(md, /- final: parado no fim/)
   })

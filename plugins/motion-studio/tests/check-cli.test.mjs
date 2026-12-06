@@ -199,8 +199,8 @@ describe('motion-check --final', { skip }, () => {
     gerar(mp4(dir))
     check(dir)
     const s = run('motion-production', ['status', 'demo'], dir)
-    assert.match(s.stdout, /verificação final .*perfil filme/)
-    assert.match(s.stdout, /16x9: video ok · vazios ok/)
+    assert.match(s.stdout, /verificação final/)
+    assert.match(s.stdout, /16x9 \(.*, perfil filme\): video ok · vazios ok/)
     const md = run('motion-production', ['relatorio', 'demo'], dir)
     assert.match(md.stdout, /## Verificações/)
   })
@@ -237,7 +237,7 @@ describe('motion-production liberar', { skip }, () => {
     assert.deepEqual(producao(dir).liberacoes.map((x) => [x.modo, x.formato, x.medicao, x.marca, x.nota]), [['final', '16x9', 'vazios', sha1(mp4(dir)), NOTA]])
 
     const st = run('motion-production', ['status', 'demo'], dir)
-    assert.match(st.stdout, /16x9: video ok · vazios falha \(liberado\)/)
+    assert.match(st.stdout, /16x9 \(.*\): video ok · vazios falha \(liberado\)/)
     assert.match(st.stdout, new RegExp(`vazios liberado pelo usuário em .*"${NOTA}"`))
     assert.match(run('motion-production', ['relatorio', 'demo'], dir).stdout, new RegExp(`- vazios liberado pelo usuário em .*"${NOTA}"`))
 

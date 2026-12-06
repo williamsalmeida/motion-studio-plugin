@@ -4,8 +4,12 @@
 //
 //   verificacoes.<modo> = {
 //     em, perfil,
-//     formatos: { <fmt>: { marca, arquivo, medicoes: { <medicao>: { estado, resumo } }, relatorio } }
+//     formatos: { <fmt>: { em, perfil, marca, arquivo, medicoes: { <medicao>: { estado, resumo } }, relatorio } }
 //   }
+//
+// `em` e `perfil` de cada formato dizem quando e com que perfil ele foi medido
+// (re-medir um formato não muda os outros); os do topo são os da última rodada.
+// Registros antigos sem eles no formato usam os do topo.
 //
 // E o campo opcional `liberacoes`: o usuário libera, com as próprias palavras,
 // um alarme falso de uma medição que bloqueia, num modo e formato, para a marca
@@ -45,7 +49,8 @@ const MUDOU_DEPOIS = {
 /**
  * @typedef {import('./check/resultado.mjs').Estado} Estado
  * @typedef {{ estado: Estado, resumo?: string }} MedicaoGravada
- * @typedef {{ marca: string, arquivo: string, medicoes: Record<string, MedicaoGravada>, relatorio: string }} FormatoVerificado
+ * @typedef {{ marca: string, arquivo: string, medicoes: Record<string, MedicaoGravada>, relatorio: string }} FormatoMedido o que o CLI passa
+ * @typedef {FormatoMedido & { em?: string, perfil?: string }} FormatoVerificado em e perfil: ausentes em registros antigos
  * @typedef {{ em: string, perfil: string, formatos: Record<string, FormatoVerificado> }} Verificacao
  * @typedef {Partial<Record<'revisao'|'final', Verificacao>>} Verificacoes
  * @typedef {{ modo: 'revisao'|'final', formato: string, medicao: string, marca: string, nota: string, em: string }} Liberacao
@@ -79,7 +84,7 @@ function conferirFormato(f, onde) {
  * Grava o resultado de um modo. Formatos medidos de novo substituem os antigos;
  * os outros formatos do mesmo modo ficam (a marca já diz se continuam valendo).
  * @param {{ verificacoes?: Verificacoes }} estado
- * @param {{ modo: 'revisao'|'final', em: string, perfil: string, formatos: Record<string, FormatoVerificado> }} verificacao
+ * @param {{ modo: 'revisao'|'final', em: string, perfil: string, formatos: Record<string, FormatoMedido> }} verificacao
  */
 export function registrarVerificacao(estado, { modo, em, perfil, formatos }) {
   validarModo(modo)
@@ -87,7 +92,8 @@ export function registrarVerificacao(estado, { modo, em, perfil, formatos }) {
   if (!entradas.length) throw new ErroProducao('a verificação precisa de ao menos um formato medido')
   for (const [fmt, f] of entradas) conferirFormato(f, `formato ${fmt}`)
   const anterior = estado.verificacoes?.[modo]
-  const novo = { em, perfil, formatos: { ...(anterior?.formatos ?? {}), ...formatos } }
+  const medidos = Object.fromEntries(entradas.map(([fmt, f]) => [fmt, { ...f, em, perfil }]))
+  const novo = { em, perfil, formatos: { ...(anterior?.formatos ?? {}), ...medidos } }
   return { ...estado, verificacoes: { ...(estado.verificacoes ?? {}), [modo]: novo } }
 }
 
@@ -225,11 +231,11 @@ export function linhasDasVerificacoes(estado, { detalhes = false } = {}) {
   for (const modo of MODOS_VERIFICACAO) {
     const v = estado.verificacoes?.[modo]
     if (!v) continue
-    linhas.push(`verificação ${modo} (${v.em}, perfil ${v.perfil}):`)
+    linhas.push(`verificação ${modo}:`)
     for (const [fmt, f] of Object.entries(v.formatos)) {
       const liberacaoDaMedicao = (medicao) => liberacaoDe(estado, { modo, formato: fmt, medicao, marca: f.marca })
       const estados = Object.entries(f.medicoes).map(([nome, m]) => `${nome} ${m.estado}${exigeAcao(m.estado) && liberacaoDaMedicao(nome) ? ' (liberado)' : ''}`)
-      linhas.push(`  ${fmt}: ${estados.join(' · ')} — ${f.arquivo}`)
+      linhas.push(`  ${fmt} (${f.em ?? v.em}, perfil ${f.perfil ?? v.perfil}): ${estados.join(' · ')} — ${f.arquivo}`)
       for (const nome of BLOQUEANTES) {
         const l = liberacaoDaMedicao(nome)
         if (l) linhas.push(`    ${nome} liberado pelo usuário em ${l.em}: "${l.nota}"`)
