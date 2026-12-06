@@ -22,6 +22,11 @@ estilo, animatic e render.
      (com `--formato <fmt>` quando o filme tem mais de um). Nunca libere por
      conta própria.
    - No estilo, o `motion-check` não roda (sai 2: ainda não há prévia).
+   - O perfil da peça sai das decisões `objetivo` e `formato` e ajusta as
+     bloqueantes. `filme` é o padrão. `banner`: `vazios` só aponta e `final`
+     não se aplica. `loop` (loop ou vinheta): `final` vira a emenda do último
+     quadro com o primeiro. Se o perfil saiu errado, corrija a decisão com
+     `motion-production decidir`, não a medição.
 3. Rode `node films/<id>/render.mjs sheet --tag vN` e **olhe** a folha
    (Read na imagem).
 4. Peça a rubrica ao agente `motion-studio:frame-reviewer`. Ele não viu
