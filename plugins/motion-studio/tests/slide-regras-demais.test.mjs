@@ -213,3 +213,73 @@ describe('barra de progresso (P1)', () => {
     assert.deepEqual(p1(serie([200, 500, 900, 1300], { marca: 'ui' })), [])
   })
 })
+
+describe('cartão de UI genérico (V5)', () => {
+  const cartao = { id: 3, x0: 0.3, y0: 0.25, x1: 0.7, y1: 0.75 }
+  const noCartao = (texto, resto = {}) => bloco(texto, { x: 640, y: 320, w: 500, superficie: 3, ...resto })
+  const v5 = (blocos, opcoes) => avaliarSlide([amostra(blocos, { superficies: [cartao], ...opcoes })]).filter((a) => a.regra === 'V5')
+
+  test('cartão com saudação e linha rótulo · valor aciona, na caixa do cartão, com os sinais na nota', () => {
+    const achados = v5([noCartao('Bom dia, Ana'), noCartao('Receita · R$ 12,4 mil', { y: 420 })])
+    assert.equal(achados.length, 1)
+    assert.equal(achados[0].texto, 'Bom dia, Ana | Receita · R$ 12,4 mil')
+    assert.deepEqual(achados[0].caixa, { x0: 0.3, y0: 0.25, x1: 0.7, y1: 0.75 })
+    assert.equal(achados[0].posicao, 'no centro')
+    assert.match(achados[0].nota, /saudação, rótulo · valor/)
+  })
+
+  test('cinza zinc e ponto de status ao lado do texto também contam como sinais', () => {
+    const zinc = noCartao('Plano Pro', { cor: [161, 161, 170, 1] })
+    const ponto = forma({ x: 620, y: 425, w: 10, h: 10, raioPct: 50, superficie: 3 })
+    const achados = v5([zinc, noCartao('Online', { y: 420, w: 120 })], { formas: [ponto] })
+    assert.equal(achados.length, 1)
+    assert.match(achados[0].nota, /cinza zinc, ponto de status/)
+  })
+
+  test('saudação em inglês e ponto de status soltos na página acionam no nível da página', () => {
+    const ponto = forma({ x: 80, y: 905, w: 12, h: 12, raioPct: 50 })
+    const achados = v5([bloco('Welcome back, Ana', meio), bloco('Ativo', { x: 100, y: 900, w: 100 })], { formas: [ponto] })
+    assert.equal(achados.length, 1)
+    assert.match(achados[0].nota, /saudação, ponto de status/)
+  })
+
+  test('um sinal só, cinza solto na página, UI capturada (data-ui="captured") ou legenda não acionam', () => {
+    assert.deepEqual(v5([noCartao('Bom dia, Ana')]), [])
+    assert.deepEqual(v5([bloco('Bom dia, Ana', { ...meio, cor: [161, 161, 170, 1] })]), [])
+    assert.deepEqual(v5([noCartao('Bom dia, Ana', { capturada: true, marca: 'ui' }), noCartao('Receita · R$ 12,4 mil', { y: 420, capturada: true, marca: 'ui' })]), [])
+    assert.deepEqual(v5([noCartao('Bom dia, Ana', { marca: 'legenda' }), noCartao('Receita · R$ 12,4 mil', { y: 420, marca: 'legenda' })]), [])
+  })
+
+  test('UI do produto redesenhada (data-ui sem captured) segue valendo, como no original', () => {
+    assert.equal(v5([noCartao('Bom dia, Ana', { marca: 'ui' }), noCartao('Receita · R$ 12,4 mil', { y: 420, marca: 'ui' })]).length, 1)
+  })
+})
+
+describe('isenções de legenda e UI do produto nas regras de rótulo e layout', () => {
+  /** Cada caso aciona a regra quando solto; `m` marca os blocos e as formas dele. */
+  const casos = {
+    C2: (m) => amostra([bloco('NOVIDADE', { ...meio, caixaAlta: true, ls: 0.12, ...m })]),
+    C4: (m) => amostra([bloco('120 BPM', { ...meio, ...m })]),
+    C5: (m) => amostra([bloco('build 2f9c1', { ...meio, mono: true, ...m })]),
+    C6: (m) => amostra([bloco('Acme', { x: 300, y: 1010, ...m }), bloco('Lançamento', { x: 1400, y: 1012, ...m })], { formas: [forma({ x: 0, y: 0, w: 1920, h: 90, ...m })] }),
+    C7: (m) => amostra([bloco('NOVO RECURSO', { x: 300, y: 400, px: 30, ...m }), bloco('Uma forma que muda', { x: 300, y: 450, w: 1200, px: 96, ...m })]),
+    D1: (m) => amostra([bloco('Menos cliques, mais vendas', { x: 120, y: 420, w: 900, px: 96, ...m })]),
+    T1: (m) => amostra([bloco('Uma forma|', { x: 600, y: 480, w: 700, px: 96, alinhamento: 'center', ...m })]),
+  }
+  const marcas = {
+    legenda: { marca: 'legenda', superficie: 7 },
+    'UI do produto': { marca: 'ui', superficie: 9 },
+  }
+
+  for (const [regra, caso] of Object.entries(casos)) {
+    test(`${regra}: aciona solto, e não na legenda nem na UI do produto`, () => {
+      assert.ok(da(regra, avaliarSlide([caso({})])).length > 0, `${regra} deveria acionar solto`)
+      for (const [nome, m] of Object.entries(marcas)) assert.deepEqual(da(regra, avaliarSlide([caso(m)])), [], `${regra} na ${nome}`)
+    })
+  }
+
+  test('P1: barra que cresce dentro da UI do produto não aciona', () => {
+    const serie = [200, 500, 900, 1300].map((w, i) => amostra([], { t: i, batida: i, formas: [forma({ id: 51, y: 1060, w, h: 8, marca: 'ui', superficie: 9 })] }))
+    assert.deepEqual(da('P1', avaliarSlide(serie)), [])
+  })
+})

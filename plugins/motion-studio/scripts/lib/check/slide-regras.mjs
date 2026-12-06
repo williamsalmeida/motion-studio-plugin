@@ -77,7 +77,18 @@ export const RX = {
   metadado:
     /\bBPM\b|\bFPS\b|\b(?:FRAME|QUADRO)\s*\d|\b(?:1920|3840|1280)\s*[x×]\s*(?:1080|2160|720)\b|\bT\s*[+]\s*\d|\bTC\b|\b\d{1,2}:\d{2}:\d{2}(?:[.:]\d+)?\b|\b\d{1,2}:\d{2}\.\d{1,3}\b|\bREC\b/,
   versao: /\bv\d+\.\d+(?:\.\d+)?\b|©/i,
+  saudacao:
+    /\bgood\s+(?:morning|afternoon|evening)\b|\bwelcome back\b|(?<!\p{L})(?:bom dia|boa tarde|boa noite)(?!\p{L})|(?<!\p{L})bem-?\s?vind[oa]s?\s+de\s+volta(?!\p{L})|^(?:hi|hey|hello|oi|olá|ola|e aí)(?!\p{L})[^.,]{0,24}(?:!|\u{1F44B}|\u{1F31E}|\u2600)/iu,
+  rotuloValor: /^\p{L}[\p{L} ]{2,24}\s*[·•]\s*(?:R\$|[$€£])?\s?\d[\d,.]*\s?[kKmMbB%]?/u,
 }
+
+/** Cinzas "zinc" do Tailwind (#d4d4d8, #a1a1aa, #71717a, #52525b): a cor padrão da UI gerada. */
+const ZINC = [
+  [0xd4, 0xd4, 0xd8],
+  [0xa1, 0xa1, 0xaa],
+  [0x71, 0x71, 0x7a],
+  [0x52, 0x52, 0x5b],
+]
 
 /** C3: maior tamanho de um contador (0,06 da altura no original = 64,8 px em 1080 p). */
 const CONTADOR_MAX_PX = 0.06 * 1080
@@ -224,6 +235,60 @@ function barrasDeProgresso(amostras) {
   return achados
 }
 
+/**
+ * V5: o mesmo cartão (ou a página solta) junta dois ou mais sinais de UI
+ * genérica: saudação, linha rótulo · valor, texto cinza zinc (só dentro de
+ * cartão) e ponto de status ao lado de texto. Vale também dentro da UI do
+ * produto redesenhada (data-ui); fica de fora a captura (data-ui="captured")
+ * e a legenda.
+ */
+function cartoesGenericos({ leitura }) {
+  /** @type {Map<number, { sinais: Set<string>, exemplos: Caixa[], textos: string[], capturada: boolean }>} */
+  const grupos = new Map()
+  const somar = (superficie, sinal, texto, caixa, capturada) => {
+    const g = grupos.get(superficie) ?? { sinais: new Set(), exemplos: [], textos: [], capturada: false }
+    grupos.set(superficie, {
+      sinais: new Set([...g.sinais, sinal]),
+      exemplos: [...g.exemplos, caixa],
+      textos: g.textos.includes(texto) ? g.textos : [...g.textos, texto],
+      capturada: g.capturada || capturada,
+    })
+  }
+  const textos = leitura.blocos.filter((b) => b.marca !== 'legenda')
+  for (const b of textos) {
+    if (RX.saudacao.test(b.texto)) somar(b.superficie, 'saudação', b.texto, b, b.capturada)
+    if (RX.rotuloValor.test(b.texto) && !RX.metadado.test(b.texto)) somar(b.superficie, 'rótulo · valor', b.texto, b, b.capturada)
+    const zinc = ZINC.some((k) => Math.hypot(b.cor[0] - k[0], b.cor[1] - k[1], b.cor[2] - k[2]) <= 10) && b.cor[3] >= 0.5
+    if (zinc && b.superficie) somar(b.superficie, 'cinza zinc', b.texto, b, b.capturada)
+  }
+  const k = escala(leitura)
+  for (const f of leitura.formas) {
+    if (f.midia || f.h < 5 * k || f.h > 15 * k || Math.abs(f.w - f.h) > 2 * k || f.raioPct < 45 || f.alfa < 0.5) continue
+    const { cy } = centro(f)
+    const ao = textos.find((b) => Math.abs(centro(b).cy - cy) < 0.012 && b.x0 - f.x1 > -0.002 && b.x0 - f.x1 < 0.02)
+    if (ao) somar(f.superficie, 'ponto de status', ao.texto, { x0: f.x0, y0: Math.min(f.y0, ao.y0), x1: ao.x1, y1: Math.max(f.y1, ao.y1) }, ao.capturada)
+  }
+  const ORDEM = ['saudação', 'rótulo · valor', 'cinza zinc', 'ponto de status']
+  return [...grupos]
+    .filter(([, g]) => g.sinais.size >= 2 && !g.capturada)
+    .map(([superficie, g]) => {
+      const sinais = ORDEM.filter((x) => g.sinais.has(x))
+      const daSuperficie = leitura.superficies.find((q) => q.id === superficie && superficie)
+      const caixa = daSuperficie ?? {
+        x0: Math.min(...g.exemplos.map((c) => c.x0)),
+        y0: Math.min(...g.exemplos.map((c) => c.y0)),
+        x1: Math.max(...g.exemplos.map((c) => c.x1)),
+        y1: Math.max(...g.exemplos.map((c) => c.y1)),
+      }
+      return {
+        texto: g.textos.slice(0, 4).join(' | '),
+        caixa,
+        chave: `${superficie} ${sinais.join('+')}`,
+        nota: `${superficie ? 'cartão' : 'página'} com sinais de UI genérica: ${sinais.join(', ')}`,
+      }
+    })
+}
+
 /** C6, faixas e fios: forma larga no alto ou embaixo. */
 function barrasDeBorda(leitura) {
   return leitura.formas.filter(formaLivre).flatMap((forma) => {
@@ -357,6 +422,12 @@ export const REGRAS_DO_SLIDE = [
     id: 'P1',
     nome: 'barra de progresso',
     avaliarFilme: barrasDeProgresso,
+  },
+  {
+    // V5: cartão de UI genérico (saudação, rótulo · valor, cinza zinc, ponto de status).
+    id: 'V5',
+    nome: 'cartão de UI genérico',
+    avaliar: cartoesGenericos,
   },
 ]
 
