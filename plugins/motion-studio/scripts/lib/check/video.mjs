@@ -1,0 +1,119 @@
+// Medição "vídeo" (bloqueia): o arquivo é válido, tem conteúdo, se move, tem a
+// duração da timeline e o som quando deve ter. Porta do gate G0 do look.py
+// (motionmaxxing, Apache-2.0; ver LICENSES.md).
+//
+// A forma estrita (modo final) também confere o que a skill de revisão conferia
+// à mão no render final: tamanho do formato, taxa de quadros do filme, yuv420p,
+// BT.709 e loudness. Num GIF, pula cor, áudio e loudness.
+import { CHAPADO_DESVIO } from './vazios.mjs'
+import { MUDANCA_MIN } from './final.mjs'
+import { num, resultado, seg } from './resultado.mjs'
+
+/** Mínimo de quadros com conteúdo (desvio de luma ≥ 1,5) e de quadros com mudança. */
+export const CONTEUDO_MIN = 0.05
+export const MOVIMENTO_MIN = 0.05
+/** Tolerância da duração em relação à timeline (s). */
+export const DURACAO_TOL_S = 0.15
+/** Loudness de entrega (LUFS integrado) e tolerância. */
+export const LUFS_ALVO = -14
+export const LUFS_TOL = 0.5
+/** Abaixo desta luma média em todos os quadros, o vídeo é todo preto. */
+const PRETO_MAX = 3
+
+/**
+ * @typedef {{
+ *   valido: boolean, erro?: string,
+ *   duracao?: number, largura?: number, altura?: number, fps?: number, pixFmt?: string,
+ *   cor?: { espaco?: string, primarias?: string, transferencia?: string },
+ *   temAudio?: boolean, gif?: boolean,
+ * }} Sonda o que o ffprobe diz do arquivo, já normalizado
+ * @typedef {{ duracao: number, largura?: number, altura?: number, fps?: number, audio: boolean }} Esperado
+ */
+
+/**
+ * @param {{
+ *   analise: import('./luma.mjs').Analise,
+ *   sonda: Sonda,
+ *   lufs: number|null,
+ *   esperado: Esperado,
+ *   estrito: boolean,
+ * }} entrada
+ * @returns {import('./resultado.mjs').Resultado}
+ */
+export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
+  if (!sonda.valido) {
+    return resultado('falha', `não é um vídeo válido (${sonda.erro ?? 'o ffprobe não leu o stream de vídeo'})`, {
+      comoResolver: 'renderize de novo; se o render foi interrompido, o arquivo fica truncado.',
+    })
+  }
+  /** @type {Array<{ falha: string, como: string }>} */
+  const problemas = []
+  const falha = (texto, como) => problemas.push({ falha: texto, como })
+
+  const comConteudo = a.desvio.filter((d) => d >= CHAPADO_DESVIO).length
+  if (a.n === 0 || comConteudo < Math.max(1, CONTEUDO_MIN * a.n) || Math.max(...a.media) < PRETO_MAX) {
+    falha(`sem conteúdo: só ${comConteudo} de ${a.n} quadros têm imagem`, 'confira o render: a página pode não ter carregado (stills do filme mostram o mesmo?).')
+  }
+  const comMudanca = a.diferenca.slice(1).filter((d) => d >= MUDANCA_MIN).length
+  if (a.n > 1 && comMudanca < Math.max(2, MOVIMENTO_MIN * (a.n - 1))) {
+    falha(`não se move: só ${comMudanca} de ${a.n - 1} quadros mudam`, 'confira se o seek(t) da página anima: um vídeo parado é um render quebrado.')
+  }
+  if (Math.abs(sonda.duracao - esperado.duracao) > DURACAO_TOL_S) {
+    falha(
+      `duração ${seg(sonda.duracao)} (esperado ${seg(esperado.duracao)} ± ${num(DURACAO_TOL_S)})`,
+      'renderize de novo a partir da timeline atual; se a timeline mudou depois do render, o arquivo está velho.',
+    )
+  }
+  const pulaAudio = estrito && sonda.gif
+  if (esperado.audio && !sonda.temAudio && !pulaAudio) {
+    falha('sem áudio', 'renderize com o mix (audio/mix.wav); se o filme é mudo de propósito, rode o motion-check com --mudo.')
+  }
+
+  if (estrito) {
+    if (esperado.largura && (sonda.largura !== esperado.largura || sonda.altura !== esperado.altura)) {
+      falha(`tamanho ${sonda.largura}×${sonda.altura} (o formato pede ${esperado.largura}×${esperado.altura})`, 'renderize o formato certo (--fmt) sem redimensionar depois.')
+    }
+    if (esperado.fps && Math.abs((sonda.fps ?? 0) - esperado.fps) > 0.01 * esperado.fps) {
+      falha(`${num(sonda.fps ?? 0, 2).replace(/,00$/, '')} fps (o filme é ${esperado.fps} fps)`, 'renderize de novo com a taxa do timeline.js (FPS).')
+    }
+    if (!sonda.gif) {
+      if (sonda.pixFmt !== 'yuv420p') falha(`pixel ${sonda.pixFmt} (esperado yuv420p)`, 'renderize com -pix_fmt yuv420p (o render do kit já faz).')
+      const cor = sonda.cor ?? {}
+      const fora = [cor.espaco, cor.primarias, cor.transferencia].some((c) => c !== 'bt709')
+      if (fora) {
+        falha(
+          `cor ${cor.espaco ?? 'sem marcação'}/${cor.primarias ?? 'sem marcação'}/${cor.transferencia ?? 'sem marcação'} (esperado bt709 nos três)`,
+          'renderize com o render do kit (scale out_color_matrix=bt709 e -colorspace/-color_primaries/-color_trc bt709).',
+        )
+      }
+      if (sonda.temAudio && (lufs === null || Math.abs(lufs - LUFS_ALVO) > LUFS_TOL)) {
+        falha(
+          lufs === null ? 'loudness não medido' : `loudness ${num(lufs, 1)} LUFS (alvo ${LUFS_ALVO} ± ${num(LUFS_TOL, 1)})`,
+          'normalize o mix para −14 LUFS integrado (skill soundtrack, audio/measure.mjs) e renderize de novo.',
+        )
+      }
+    }
+  }
+
+  const numeros = {
+    quadros: a.n,
+    comConteudo,
+    comMudanca,
+    duracao: sonda.duracao,
+    largura: sonda.largura,
+    altura: sonda.altura,
+    fps: sonda.fps,
+    pixFmt: sonda.pixFmt,
+    cor: sonda.cor,
+    temAudio: sonda.temAudio,
+    lufs,
+  }
+  if (problemas.length) {
+    return resultado('falha', problemas.map((p) => p.falha).join('; '), { comoResolver: problemas.map((p) => p.como).join(' '), numeros })
+  }
+  const partes = [seg(sonda.duracao)]
+  if (estrito) partes.push(`${sonda.largura}×${sonda.altura}`, `${sonda.fps} fps`)
+  if (estrito && !sonda.gif) partes.push(sonda.pixFmt, 'bt709')
+  partes.push(sonda.temAudio ? `com áudio${lufs !== null && estrito ? ` ${num(lufs, 1)} LUFS` : ''}` : 'sem áudio')
+  return resultado('ok', partes.join(', '), { numeros })
+}
