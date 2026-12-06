@@ -13,14 +13,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib')
 const imp = (rel) => import(pathToFileURL(path.join(LIB, rel)).href)
 const E = await imp('state.mjs')
-const { BLOQUEANTES, registrarVerificacao } = await imp('verificacoes.mjs')
+const { bloqueiosDeVerificacao, linhasDeLiberacao, MODO_FINAL, MODO_REVISAO, MODOS, registrarVerificacao } = await imp('verificacoes.mjs')
 const { comoInstalarFfmpeg, ffmpegDisponivel } = await imp('check/ffmpeg.mjs')
 const { caminhoDaPrevia, caminhoDoRelatorio, caminhoParaRegistro, lerRelogio, lerTimeline, mixDoFilme, renderFinalPadrao, timelineParaRelatorio } = await imp('check/filme.mjs')
 const { marcaDosFontes, sha1DoArquivo } = await imp('check/marca.mjs')
-const { MEDICOES_DO_MODO, medirArquivo, naoMedidas } = await imp('check/medir.mjs')
+const { MEDICOES_DO_ARQUIVO, medirArquivo, naoMedidas } = await imp('check/medir.mjs')
 const { perfilDaPeca } = await imp('check/perfil.mjs')
 const { renderizarPrevia } = await imp('check/previa.mjs')
-const { exigeAcao } = await imp('check/resultado.mjs')
 const { MEDICOES_DA_REVISAO, medirRevisao } = await imp('check/revisao.mjs')
 const { linhasDoFormato } = await imp('check/saida.mjs')
 
@@ -102,6 +101,15 @@ function formatosAMedir(flags, timeline) {
  */
 
 /**
+ * Roda `fn` em cada item, um de cada vez (render e ffmpeg pesam), e devolve os resultados na ordem.
+ * @template T, R
+ * @param {T[]} itens
+ * @param {(item: T) => Promise<R>} fn
+ * @returns {Promise<R[]>}
+ */
+const umAUm = (itens, fn) => itens.reduce(async (anteriores, item) => [...(await anteriores), await fn(item)], Promise.resolve(/** @type {R[]} */ ([])))
+
+/**
  * Modo final: mede o arquivo entregue de cada formato. A marca é o sha1 dele.
  * @returns {Promise<Medido[]>}
  */
@@ -115,8 +123,7 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil, 
         `Renderize antes (node films/${id}/render.mjs video --fmt ${faltam.map((a) => a.fmt).join(',')}) ou indique o arquivo com --arquivo.`,
     )
   }
-  const medidos = []
-  for (const { fmt, arquivo } of alvos) {
+  return umAUm(alvos, async ({ fmt, arquivo }) => {
     const { medicoes } = timeline.ok
       ? await medirArquivo({
           arquivo,
@@ -125,10 +132,9 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil, 
           relogio,
           esperado: { duracao: timeline.duracao, largura: timeline.formatos[fmt].W, altura: timeline.formatos[fmt].H, fps: timeline.fps, audio: !flags.mudo },
         })
-      : { medicoes: naoMedidas(MEDICOES_DO_MODO.final, timeline.motivo) }
-    medidos.push({ fmt, arquivo, medicoes, marca: await sha1DoArquivo(arquivo) })
-  }
-  return medidos
+      : { medicoes: naoMedidas(MEDICOES_DO_ARQUIVO, timeline.motivo) }
+    return { fmt, arquivo, medicoes, marca: await sha1DoArquivo(arquivo) }
+  })
 }
 
 /**
@@ -140,58 +146,38 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil, 
 async function medirPrevias({ estudio, id, timeline, formatos, perfil, relogio }) {
   const marca = await marcaDosFontes(estudio, id)
   const temMix = fs.existsSync(path.join(estudio, mixDoFilme(id)))
-  const medidos = []
-  for (const fmt of formatos) {
+  const medidos = await umAUm(formatos, async (fmt) => {
     const arquivo = caminhoDaPrevia(id, fmt)
-    if (!timeline.ok) {
-      medidos.push({ fmt, arquivo, medicoes: naoMedidas(MEDICOES_DA_REVISAO, timeline.motivo), marca })
-      continue
-    }
+    if (!timeline.ok) return { fmt, arquivo, medicoes: naoMedidas(MEDICOES_DA_REVISAO, timeline.motivo), marca }
     const previa = renderizarPrevia({ estudio, id, fmt, duracao: timeline.duracao, log: (msg) => console.error(msg) })
-    medidos.push({ fmt, arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix, relogio }), marca })
-  }
+    return { fmt, arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix, relogio }), marca }
+  })
   if ((await marcaDosFontes(estudio, id)) !== marca) {
     throw new ErroUso(`os arquivos do filme mudaram durante a verificação; quando as edições terminarem, rode de novo: motion-check ${id}`)
   }
   return medidos
 }
 
-const ROTULO_DO_MODO = { revisao: 'revisão', final: 'final' }
-const COMANDO_DO_MODO = { revisao: (id) => `motion-check ${id}`, final: (id) => `motion-check ${id} --final` }
-const PROXIMO_PASSO = {
-  revisao: (id) => `nenhuma falha bloqueante: mostre a prévia ao usuário e, com o ok dele, motion-production aprovar ${id} animatic --nota "<palavras dele>"`,
-  final: (id) => `nenhuma falha bloqueante: motion-production concluir ${id} render`,
-}
-
 /** Grava os relatórios e o registro, imprime o resumo e devolve o código de saída. */
 function registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos }) {
   const em = agora()
-  const formatosGravados = {}
-  const linhas = [`motion-check ${id} · ${ROTULO_DO_MODO[modo]} · perfil ${perfil} (${porque})`, '']
-  for (const { fmt, arquivo, medicoes, marca } of medidos) {
+  const gravados = medidos.map(({ fmt, arquivo, medicoes, marca }) => {
     const relatorio = caminhoDoRelatorio(id, modo, fmt).split(path.sep).join('/')
     const arquivoRegistro = caminhoParaRegistro(estudio, arquivo)
     const completo = { filme: id, modo, formato: fmt, em, perfil, arquivo: arquivoRegistro, marca, timeline: timelineParaRelatorio(timeline), medicoes }
     fs.mkdirSync(path.dirname(path.join(estudio, relatorio)), { recursive: true })
     fs.writeFileSync(path.join(estudio, relatorio), `${JSON.stringify(completo, null, 2)}\n`)
-    formatosGravados[fmt] = {
-      marca,
-      arquivo: arquivoRegistro,
-      medicoes: Object.fromEntries(Object.entries(medicoes).map(([n, r]) => [n, { estado: r.estado, resumo: r.resumo }])),
-      relatorio,
-    }
-    linhas.push(...linhasDoFormato({ formato: fmt, arquivo: arquivoRegistro, medicoes, relatorio }), '')
-  }
-  E.salvarProducao(estudio, registrarVerificacao(estado, { modo, em, perfil, formatos: formatosGravados }))
+    const resumidas = Object.fromEntries(Object.entries(medicoes).map(([n, r]) => [n, { estado: r.estado, resumo: r.resumo }]))
+    return { fmt, gravado: { marca, arquivo: arquivoRegistro, medicoes: resumidas, relatorio }, linhas: linhasDoFormato({ formato: fmt, arquivo: arquivoRegistro, medicoes, relatorio }) }
+  })
+  const linhas = [`motion-check ${id} · ${MODOS[modo].rotulo} · perfil ${perfil} (${porque})`, '', ...gravados.flatMap((g) => [...g.linhas, ''])]
+  const novo = registrarVerificacao(estado, { modo, em, perfil, formatos: Object.fromEntries(gravados.map((g) => [g.fmt, g.gravado])) })
+  E.salvarProducao(estudio, novo)
 
-  const bloqueios = medidos.flatMap(({ fmt, medicoes }) => BLOQUEANTES.filter((n) => exigeAcao(medicoes[n]?.estado ?? 'nao-mediu')).map((medicao) => ({ fmt, medicao })))
-  linhas.push(`registrado em films/${id}/production.json (verificacoes.${modo})`)
-  linhas.push(bloqueios.length ? `BLOQUEIA: ${bloqueios.map((x) => `${x.fmt} ${x.medicao}`).join(', ')}. Corrija e rode de novo: ${COMANDO_DO_MODO[modo](id)}` : PROXIMO_PASSO[modo](id))
-  if (bloqueios.length) {
-    linhas.push('Se for alarme falso, mostre ao usuário e, com o ok dele, libere cada uma:')
-    for (const { fmt, medicao } of bloqueios) linhas.push(`  motion-production liberar ${id} --modo ${modo} --formato ${fmt} --medicao ${medicao} --nota "<palavras do usuário>"`)
-  }
-  console.log(linhas.join('\n'))
+  // A mesma regra do aprovar animatic / concluir render, nos formatos medidos agora (liberações valem).
+  const bloqueios = bloqueiosDeVerificacao(novo, { modo, marcasAtuais: Object.fromEntries(medidos.map((m) => [m.fmt, m.marca])) })
+  const fecho = bloqueios.length ? `BLOQUEIA: ${bloqueios.map((b) => `${b.formato} ${b.medicao}`).join(', ')}. Corrija e rode de novo: ${MODOS[modo].comando(id)}` : MODOS[modo].proximoPasso(id)
+  console.log([...linhas, `registrado em films/${id}/production.json (verificacoes.${modo})`, fecho, ...linhasDeLiberacao(id, modo, bloqueios)].join('\n'))
   return bloqueios.length ? 1 : 0
 }
 
@@ -202,9 +188,9 @@ async function main() {
     console.log(AJUDA)
     return flags.help ? 0 : 2
   }
-  const modo = flags.final ? 'final' : 'revisao'
+  const modo = flags.final ? MODO_FINAL : MODO_REVISAO
   for (const so of ['arquivo', 'mudo']) {
-    if (modo === 'revisao' && flags[so]) throw new ErroUso(`--${so} é do modo final (o render entregue): motion-check ${id} --final --${so}${so === 'arquivo' ? ' <caminho>' : ''}`)
+    if (modo === MODO_REVISAO && flags[so]) throw new ErroUso(`--${so} é do modo final (o render entregue): motion-check ${id} --final --${so}${so === 'arquivo' ? ' <caminho>' : ''}`)
   }
 
   const estudio = path.resolve(flags.estudio ?? process.env.MOTION_STUDIO_DIR ?? E.acharEstudio(process.cwd()) ?? '')
@@ -216,7 +202,7 @@ async function main() {
     if (error instanceof E.ErroProducao) throw new ErroUso(error.message)
     throw error
   }
-  if (modo === 'revisao') {
+  if (modo === MODO_REVISAO) {
     // O render da prévia sai daqui, não do Bash do agente: o hook de portões não o vê.
     const { ok, motivo } = E.portao(estado, 'previa')
     if (!ok) throw new ErroUso(`o modo revisão renderiza uma prévia, que exige o estilo aprovado. ${motivo}`)
@@ -230,7 +216,7 @@ async function main() {
   // Relógio do filme (batidas ↔ segundos): o mesmo para todas as medições.
   const { relogio, aviso } = timeline.ok ? lerRelogio(estudio, id, timeline) : { relogio: null, aviso: null }
   if (aviso) console.error(`motion-check: aviso: ${aviso}`)
-  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil, relogio }) : await medirPrevias({ estudio, id, timeline, formatos, perfil, relogio })
+  const medidos = modo === MODO_FINAL ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil, relogio }) : await medirPrevias({ estudio, id, timeline, formatos, perfil, relogio })
   return registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos })
 }
 

@@ -9,7 +9,7 @@ const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scrip
 const { DECISOES, fasesDo, FASES } = await import(pathToFileURL(path.join(LIB, 'catalog.mjs')).href)
 const E = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { pedidoDeChave, temChaveElevenLabs } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
-const { liberar, linhasDasVerificacoes } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
+const { liberar, linhasDasVerificacoes, MODO_FINAL, MODO_REVISAO, modoDaFase } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
 const { lerTimeline, renderFinalPadrao } = await import(pathToFileURL(path.join(LIB, 'check', 'filme.mjs')).href)
 const { marcaDoArquivo, marcaDosFontes } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
 
@@ -89,21 +89,30 @@ function statusDe(estado) {
 }
 
 /**
+ * Formatos do filme: os de FORMATS na timeline, ou `semTimeline` quando ela
+ * não é legível (filme fora do contrato).
+ * @param {string[]} [semTimeline]
+ * @returns {Promise<string[]>}
+ */
+async function formatosDoFilme(estudio, id, semTimeline = []) {
+  const timeline = await lerTimeline(estudio, id)
+  return timeline.ok ? Object.keys(timeline.formatos) : semTimeline
+}
+
+/** Formatos já verificados num modo. */
+const verificadosNo = (estado, modo) => estado.verificacoes?.[modo]?.formatos ?? {}
+
+/**
  * Marca atual (sha1) do arquivo de cada formato do filme, para o bloqueio de
  * `concluir render`: o arquivo que a verificação final mediu, ou o render
  * padrão quando o formato ainda não foi verificado. Sem timeline legível, os
  * formatos são os já verificados.
  */
 async function marcasDoRender(estudio, estado) {
-  const timeline = await lerTimeline(estudio, estado.filme)
-  const verificados = estado.verificacoes?.final?.formatos ?? {}
-  const formatos = timeline.ok ? Object.keys(timeline.formatos) : Object.keys(verificados)
-  const marcas = {}
-  for (const fmt of formatos) {
-    const arquivo = verificados[fmt]?.arquivo ?? renderFinalPadrao(estado.filme, fmt)
-    marcas[fmt] = await marcaDoArquivo(path.resolve(estudio, arquivo))
-  }
-  return marcas
+  const verificados = verificadosNo(estado, MODO_FINAL)
+  const formatos = await formatosDoFilme(estudio, estado.filme, Object.keys(verificados))
+  const marcaDe = (fmt) => marcaDoArquivo(path.resolve(estudio, verificados[fmt]?.arquivo ?? renderFinalPadrao(estado.filme, fmt)))
+  return Object.fromEntries(await Promise.all(formatos.map(async (fmt) => [fmt, await marcaDe(fmt)])))
 }
 
 /**
@@ -112,10 +121,18 @@ async function marcasDoRender(estudio, estado) {
  * Sem timeline legível, os formatos são os já verificados na revisão.
  */
 async function marcasDosFontes(estudio, estado) {
-  const timeline = await lerTimeline(estudio, estado.filme)
-  const formatos = timeline.ok ? Object.keys(timeline.formatos) : Object.keys(estado.verificacoes?.revisao?.formatos ?? {})
+  const formatos = await formatosDoFilme(estudio, estado.filme, Object.keys(verificadosNo(estado, MODO_REVISAO)))
   const marca = await marcaDosFontes(estudio, estado.filme)
   return Object.fromEntries(formatos.map((fmt) => [fmt, marca]))
+}
+
+/** Como o CLI calcula as marcas atuais que cada modo confere. */
+const MARCAS_DO_MODO = { [MODO_REVISAO]: marcasDosFontes, [MODO_FINAL]: marcasDoRender }
+
+/** Marcas atuais para a fase que exige verificação (animatic, render); undefined nas outras. */
+async function marcasDaFase(estudio, estado, fase) {
+  const modo = modoDaFase(fase)
+  return modo ? MARCAS_DO_MODO[modo](estudio, estado) : undefined
 }
 
 async function main() {
@@ -187,20 +204,18 @@ async function main() {
     }
     case 'aprovar': {
       const fase = precisa(args[1], 'fase')
-      const marcasAtuais = fase === 'animatic' ? await marcasDosFontes(estudio, estado) : undefined
+      const marcasAtuais = await marcasDaFase(estudio, estado, fase)
       return grava(E.aprovar(estado, { fase, nota: flags.nota, em, marcasAtuais }), `aprovado ${fase}`)
     }
     case 'concluir': {
       const fase = precisa(args[1], 'render|entrega')
-      const marcasAtuais = fase === 'render' ? await marcasDoRender(estudio, estado) : undefined
+      const marcasAtuais = await marcasDaFase(estudio, estado, fase)
       return grava(E.concluir(estado, { fase, nota: flags.nota, em, marcasAtuais }), `concluído ${fase}`)
     }
     case 'liberar': {
       const modo = precisa(flags.modo, '--modo')
       const medicao = precisa(flags.medicao, '--medicao')
-      const timeline = await lerTimeline(estudio, id)
-      const formatosDoFilme = timeline.ok ? Object.keys(timeline.formatos) : []
-      const novo = liberar(estado, { modo, formato: flags.formato, medicao, nota: flags.nota, em, formatosDoFilme })
+      const novo = liberar(estado, { modo, formato: flags.formato, medicao, nota: flags.nota, em, formatosDoFilme: await formatosDoFilme(estudio, id) })
       const l = novo.liberacoes.at(-1)
       return grava(novo, `liberado ${l.medicao} (${l.modo}, ${l.formato}) para a versão verificada: "${l.nota}"`)
     }

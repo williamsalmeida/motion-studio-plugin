@@ -11,9 +11,8 @@
 // - Um medidor que lança sai `nao-mediu` com o erro; os outros seguem.
 // - Só video, vazios e final bloqueiam (verificacoes.mjs, BLOQUEANTES); as
 //   medições novas só apontam, e o `nao-mediu` delas não bloqueia.
-import { medirArquivo, naoMedidas } from './medir.mjs'
+import { MEDICOES_DO_ARQUIVO, medirArquivo, naoMedidas } from './medir.mjs'
 import { medirMovimentoDaPrevia } from './movimento-ffmpeg.mjs'
-import { resultado } from './resultado.mjs'
 import { medirSlide } from './slide.mjs'
 
 /**
@@ -39,7 +38,7 @@ import { medirSlide } from './slide.mjs'
 export const MEDIDORES_DA_REVISAO = [
   {
     // Bloqueiam. Forma normal do vídeo: a prévia tem outro tamanho e outra taxa que o render final.
-    nomes: ['video', 'vazios', 'final'],
+    nomes: MEDICOES_DO_ARQUIVO,
     precisaDaPrevia: true,
     medir: async (ctx) =>
       (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, perfil: ctx.perfil, relogio: ctx.relogio, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
@@ -72,7 +71,7 @@ export async function medirRevisao(ctx) {
   for (const medidor of MEDIDORES_DA_REVISAO) {
     if (medidor.precisaDaPrevia && !ctx.previa.ok) {
       const { motivo, comoResolver } = ctx.previa
-      medicoes = { ...medicoes, ...Object.fromEntries(medidor.nomes.map((n) => [n, resultado('nao-mediu', motivo, { comoResolver })])) }
+      medicoes = { ...medicoes, ...naoMedidas(medidor.nomes, motivo, comoResolver) }
       continue
     }
     try {

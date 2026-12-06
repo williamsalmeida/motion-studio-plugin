@@ -24,8 +24,51 @@
 import { ESTADOS, exigeAcao } from './check/resultado.mjs'
 import { ErroProducao } from './erros.mjs'
 
-/** Modos do motion-check. `final` mede o arquivo entregue; `revisao`, a prévia renderizada de novo pelo próprio motion-check. */
-export const MODOS_VERIFICACAO = ['revisao', 'final']
+/** Modo revisão: mede a prévia renderizada de novo pelo próprio motion-check; libera `aprovar animatic`. */
+export const MODO_REVISAO = 'revisao'
+/** Modo final: mede o arquivo entregue; libera `concluir render`. */
+export const MODO_FINAL = 'final'
+
+/**
+ * Os modos do motion-check numa tabela: como se chamam nas mensagens, como se
+ * rodam, que fase do registro cada um libera, o que muda a marca e o passo
+ * seguinte quando nada bloqueia. Na revisão, a marca é o sha1 dos fontes do
+ * filme (films/<id>/ e assets/<id>/); no final, o sha1 do arquivo entregue.
+ * @type {Record<'revisao'|'final', {
+ *   rotulo: string, nome: string, fase: string,
+ *   comando: (id: string) => string,
+ *   mudouDepois: (f: FormatoVerificado) => string,
+ *   proximoPasso: (id: string) => string,
+ * }>}
+ */
+export const MODOS = {
+  [MODO_REVISAO]: {
+    rotulo: 'revisão',
+    nome: 'de revisão',
+    fase: 'animatic',
+    comando: (id) => `motion-check ${id}`,
+    mudouDepois: () => 'os arquivos do filme mudaram depois da verificação',
+    proximoPasso: (id) => `nenhuma falha bloqueante: mostre a prévia ao usuário e, com o ok dele, motion-production aprovar ${id} animatic --nota "<palavras dele>"`,
+  },
+  [MODO_FINAL]: {
+    rotulo: 'final',
+    nome: 'final',
+    fase: 'render',
+    comando: (id) => `motion-check ${id} --final`,
+    mudouDepois: (f) => `o arquivo mudou depois da verificação (${f.arquivo} foi refeito)`,
+    proximoPasso: (id) => `nenhuma falha bloqueante: motion-production concluir ${id} render`,
+  },
+}
+
+/** Modos do motion-check, na ordem das mensagens. */
+export const MODOS_VERIFICACAO = /** @type {Array<'revisao'|'final'>} */ (Object.keys(MODOS))
+
+/**
+ * O modo cuja verificação a fase exige (animatic → revisão, render → final), ou null.
+ * @param {string} fase
+ * @returns {'revisao'|'final'|null}
+ */
+export const modoDaFase = (fase) => MODOS_VERIFICACAO.find((m) => MODOS[m].fase === fase) ?? null
 
 /**
  * Medições que bloqueiam o avanço. As demais (slide, movimento) só apontam e
@@ -33,18 +76,6 @@ export const MODOS_VERIFICACAO = ['revisao', 'final']
  * deixa `vazios` em aviso), não esta lista.
  */
 export const BLOQUEANTES = ['video', 'vazios', 'final']
-
-/** Onde está cada modo, para as mensagens. */
-const NOME_DO_MODO = { revisao: 'de revisão', final: 'final' }
-const COMANDO_DO_MODO = { revisao: (id) => `motion-check ${id}`, final: (id) => `motion-check ${id} --final` }
-/**
- * O que mudou quando a marca não bate. Na revisão, a marca é o sha1 dos fontes
- * do filme (films/<id>/ e assets/<id>/); no final, o sha1 do arquivo entregue.
- */
-const MUDOU_DEPOIS = {
-  revisao: () => 'os arquivos do filme mudaram depois da verificação',
-  final: (f) => `o arquivo mudou depois da verificação (${f.arquivo} foi refeito)`,
-}
 
 /**
  * @typedef {import('./check/resultado.mjs').Estado} Estado
@@ -54,6 +85,8 @@ const MUDOU_DEPOIS = {
  * @typedef {{ em: string, perfil: string, formatos: Record<string, FormatoVerificado> }} Verificacao
  * @typedef {Partial<Record<'revisao'|'final', Verificacao>>} Verificacoes
  * @typedef {{ modo: 'revisao'|'final', formato: string, medicao: string, marca: string, nota: string, em: string }} Liberacao
+ * @typedef {{ formato: string, medicao?: string, texto: string }} Bloqueio
+ *   medicao: a medição que falhou (dá para liberar); ausente quando falta verificar (de novo)
  */
 
 /** Medição gravada num formato; ausente do registro conta como não medida. */
@@ -101,39 +134,40 @@ export function registrarVerificacao(estado, { modo, em, perfil, formatos }) {
  * O que impede o avanço por causa das verificações de um modo. Lista vazia = liberado.
  * Cada medição que bloqueia precisa estar `ok` (ou `aviso`/`nao-se-aplica`) ou
  * ter uma liberação do usuário com a mesma marca da verificação atual.
- * `marcasAtuais` tem um item por formato do filme: a marca atual (sha1) ou null
+ * `marcasAtuais` tem um item por formato a conferir: a marca atual (sha1) ou null
  * quando o arquivo medido não existe mais.
+ * @param {{ verificacoes?: Verificacoes, liberacoes?: Liberacao[] }} estado
+ * @param {{ modo: 'revisao'|'final', marcasAtuais: Record<string, string|null> }} opcoes
+ * @returns {Bloqueio[]}
+ */
+export function bloqueiosDeVerificacao(estado, { modo, marcasAtuais }) {
+  validarModo(modo)
+  const verificacao = estado.verificacoes?.[modo]
+  const { nome, mudouDepois } = MODOS[modo]
+  return Object.entries(marcasAtuais ?? {}).flatMap(([fmt, atual]) => {
+    const f = verificacao?.formatos?.[fmt]
+    if (!f) return [{ formato: fmt, texto: `${fmt}: sem verificação ${nome}` }]
+    if (atual === null) return [{ formato: fmt, texto: `${fmt}: o arquivo medido (${f.arquivo}) não existe mais` }]
+    if (atual !== f.marca) return [{ formato: fmt, texto: `${fmt}: ${mudouDepois(f)}; verifique de novo` }]
+    return BLOQUEANTES.flatMap((medicao) => {
+      const m = medicaoGravada(f, medicao)
+      if (!exigeAcao(m.estado) || liberada(estado, { modo, formato: fmt, medicao, marca: f.marca })) return []
+      return [{ formato: fmt, medicao, texto: `${fmt}: ${medicao} ${m.estado}${m.resumo ? `: ${m.resumo}` : ''}` }]
+    })
+  })
+}
+
+/**
+ * As pendências de um modo em texto (uma por bloqueio). Sem nenhum formato
+ * para conferir, também pende: não há o que dê o ok.
  * @param {{ verificacoes?: Verificacoes, liberacoes?: Liberacao[] }} estado
  * @param {{ modo: 'revisao'|'final', marcasAtuais: Record<string, string|null> }} opcoes
  * @returns {string[]}
  */
 export function pendenciasDeVerificacao(estado, { modo, marcasAtuais }) {
   validarModo(modo)
-  const verificacao = estado.verificacoes?.[modo]
-  const formatos = Object.keys(marcasAtuais ?? {})
-  if (!formatos.length) return [`sem verificação ${NOME_DO_MODO[modo]}: nenhum formato do filme para conferir`]
-  const pend = []
-  for (const fmt of formatos) {
-    const f = verificacao?.formatos?.[fmt]
-    if (!f) {
-      pend.push(`${fmt}: sem verificação ${NOME_DO_MODO[modo]}`)
-      continue
-    }
-    const atual = marcasAtuais[fmt]
-    if (atual === null) {
-      pend.push(`${fmt}: o arquivo medido (${f.arquivo}) não existe mais`)
-      continue
-    }
-    if (atual !== f.marca) {
-      pend.push(`${fmt}: ${MUDOU_DEPOIS[modo](f)}; verifique de novo`)
-      continue
-    }
-    for (const nome of BLOQUEANTES) {
-      const m = medicaoGravada(f, nome)
-      if (exigeAcao(m.estado) && !liberada(estado, { modo, formato: fmt, medicao: nome, marca: f.marca })) pend.push(`${fmt}: ${nome} ${m.estado}${m.resumo ? `: ${m.resumo}` : ''}`)
-    }
-  }
-  return pend
+  if (!Object.keys(marcasAtuais ?? {}).length) return [`sem verificação ${MODOS[modo].nome}: nenhum formato do filme para conferir`]
+  return bloqueiosDeVerificacao(estado, { modo, marcasAtuais }).map((b) => b.texto)
 }
 
 /**
@@ -149,15 +183,15 @@ export function liberar(estado, { modo, formato, medicao, nota, em, formatosDoFi
   if (!nota?.trim()) throw new ErroProducao('liberar exige --nota com as palavras do usuário (ex.: --nota "o fundo chapado é de propósito")')
   if (!BLOQUEANTES.includes(medicao)) throw new ErroProducao(`"${medicao}" não bloqueia; só se liberam: ${BLOQUEANTES.join(', ')}`)
   const verificacao = estado.verificacoes?.[modo]
-  if (!verificacao) throw new ErroProducao(`não há verificação ${NOME_DO_MODO[modo]} registrada para liberar. Rode antes: ${COMANDO_DO_MODO[modo](estado.filme)}`)
+  if (!verificacao) throw new ErroProducao(`não há verificação ${MODOS[modo].nome} registrada para liberar. Rode antes: ${MODOS[modo].comando(estado.filme)}`)
   const verificados = Object.keys(verificacao.formatos)
   const formatos = [...new Set([...(formatosDoFilme ?? []), ...verificados])]
   if (!formato && formatos.length > 1) throw new ErroProducao(`o filme tem mais de um formato (${formatos.join(', ')}): passe --formato <fmt>`)
   const fmt = formato ?? verificados[0]
   const f = verificacao.formatos[fmt]
-  if (!f) throw new ErroProducao(`${fmt}: sem verificação ${NOME_DO_MODO[modo]} para liberar (verificados: ${verificados.join(', ')})`)
+  if (!f) throw new ErroProducao(`${fmt}: sem verificação ${MODOS[modo].nome} para liberar (verificados: ${verificados.join(', ')})`)
   const m = medicaoGravada(f, medicao)
-  if (!exigeAcao(m.estado)) throw new ErroProducao(`${fmt}: ${medicao} está ${m.estado} na verificação ${NOME_DO_MODO[modo]}; não há o que liberar`)
+  if (!exigeAcao(m.estado)) throw new ErroProducao(`${fmt}: ${medicao} está ${m.estado} na verificação ${MODOS[modo].nome}; não há o que liberar`)
   const liberacao = { modo, formato: fmt, medicao, marca: f.marca, nota: nota.trim(), em }
   const outras = (estado.liberacoes ?? []).filter((l) => !mesmaLiberacao(l, liberacao))
   return { ...estado, liberacoes: [...outras, liberacao] }
@@ -212,11 +246,31 @@ const liberada = (estado, chave) => Boolean(liberacaoDe(estado, chave))
  */
 export function mensagemDeRecusa(id, modo, pendencias) {
   return [
-    `a verificação ${NOME_DO_MODO[modo]} não libera:`,
+    `a verificação ${MODOS[modo].nome} não libera:`,
     ...pendencias.map((p) => `- ${p}`),
-    `Corrija e verifique de novo: ${COMANDO_DO_MODO[modo](id)} (o relatório completo de cada formato diz onde e como resolver).`,
-    `Se for alarme falso, mostre ao usuário e, com o ok dele, registre: motion-production liberar ${id} --modo ${modo} --medicao <medição> --nota "<palavras do usuário>" (com --formato <fmt> se o filme tiver mais de um).`,
+    `Corrija e verifique de novo: ${MODOS[modo].comando(id)} (o relatório completo de cada formato diz onde e como resolver).`,
+    `${SE_ALARME_FALSO} registre: ${comandoDeLiberar(id, modo, { medicao: '<medição>' })} (com --formato <fmt> se o filme tiver mais de um).`,
   ].join('\n')
+}
+
+const SE_ALARME_FALSO = 'Se for alarme falso, mostre ao usuário e, com o ok dele,'
+
+/** O comando que registra a liberação de uma medição. */
+const comandoDeLiberar = (id, modo, { formato, medicao }) =>
+  `motion-production liberar ${id} --modo ${modo}${formato ? ` --formato ${formato}` : ''} --medicao ${medicao} --nota "<palavras do usuário>"`
+
+/**
+ * As linhas que dizem como liberar cada medição que bloqueia (o resumo do
+ * motion-check). Bloqueios sem medição (falta verificar) não se liberam.
+ * @param {string} id
+ * @param {'revisao'|'final'} modo
+ * @param {Bloqueio[]} bloqueios
+ * @returns {string[]}
+ */
+export function linhasDeLiberacao(id, modo, bloqueios) {
+  const liberaveis = bloqueios.filter((b) => b.medicao)
+  if (!liberaveis.length) return []
+  return [`${SE_ALARME_FALSO} libere cada uma:`, ...liberaveis.map((b) => `  ${comandoDeLiberar(id, modo, b)}`)]
 }
 
 /**

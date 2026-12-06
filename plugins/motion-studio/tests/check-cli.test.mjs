@@ -259,6 +259,18 @@ describe('motion-production liberar', { skip }, () => {
     assert.match(c.stdout, /concluído render/)
   })
 
+  test('medir de novo o mesmo arquivo depois da liberação: a falha liberada não bloqueia (a mesma regra do concluir render)', () => {
+    const dir = estudio()
+    gerar(mp4(dir), { video: telaPreta })
+    assert.equal(check(dir).status, 1)
+    assert.equal(liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA).status, 0)
+    const r = check(dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.match(r.stdout, /vazios\s+falha/)
+    assert.doesNotMatch(r.stdout, /BLOQUEIA/)
+    assert.match(r.stdout, /nenhuma falha bloqueante/)
+  })
+
   test('MP4 refeito e verificado de novo: a liberação antiga não vale, é preciso liberar de novo', () => {
     const dir = estudio()
     gerar(mp4(dir), { video: telaPreta })

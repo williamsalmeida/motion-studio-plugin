@@ -7,7 +7,7 @@ import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
 import { ErroProducao } from './erros.mjs'
-import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
+import { linhasDasVerificacoes, mensagemDeRecusa, modoDaFase, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
 
 export { ErroProducao }
 
@@ -128,6 +128,19 @@ export function pendencias(estado) {
 }
 
 /**
+ * Recusa a fase se ela exige uma verificação (animatic: revisão; render: final)
+ * que não libera. Quem calcula `marcasAtuais` é o CLI.
+ * @param {Producao} estado
+ * @param {{ acao: 'aprovar'|'concluir', fase: string, marcasAtuais?: Record<string, string|null> }} opcoes
+ */
+function exigirVerificacao(estado, { acao, fase, marcasAtuais }) {
+  const modo = modoDaFase(fase)
+  if (!modo) return
+  const pend = pendenciasDeVerificacao(estado, { modo, marcasAtuais: marcasAtuais ?? {} })
+  if (pend.length) throw new ErroProducao(`${acao} ${fase} recusado: ${mensagemDeRecusa(estado.filme, modo, pend)}`)
+}
+
+/**
  * Aprova um portão. Exige as aprovações anteriores, as decisões do usuário da
  * fase e a nota com as palavras do usuário (é a prova do ok).
  * O animatic exige também a verificação de revisão: em cada formato do filme, a
@@ -147,10 +160,7 @@ export function aprovar(estado, { fase, nota, em, marcasAtuais }) {
   if (antes.length) throw new ErroProducao(`antes de "${fase}" falta aprovar: ${antes.map((f) => f.id).join(', ')}`)
   const faltam = decisoesDa(fase, estado.narrado).filter((d) => !estado.decisoes[d.chave])
   if (faltam.length) throw new ErroProducao(`faltam decisões do usuário em "${fase}": ${faltam.map((d) => `${d.chave} (${d.pergunta})`).join('; ')}`)
-  if (fase === 'animatic') {
-    const pend = pendenciasDeVerificacao(estado, { modo: 'revisao', marcasAtuais: marcasAtuais ?? {} })
-    if (pend.length) throw new ErroProducao(`aprovar animatic recusado: ${mensagemDeRecusa(estado.filme, 'revisao', pend)}`)
-  }
+  exigirVerificacao(estado, { acao: 'aprovar', fase, marcasAtuais })
   return { ...estado, aprovacoes: { ...estado.aprovacoes, [fase]: { em, nota: nota.trim() } } }
 }
 
@@ -169,10 +179,7 @@ export function concluir(estado, { fase, nota, em, marcasAtuais }) {
   const ordem = fasesDo(estado.narrado)
   const antes = ordem.slice(0, ordem.indexOf(def)).filter((f) => (f.portao ? !estado.aprovacoes[f.id] : !estado.marcos[f.id]))
   if (antes.length) throw new ErroProducao(`antes de concluir "${fase}" falta: ${antes.map((f) => f.id).join(', ')}`)
-  if (fase === 'render') {
-    const pend = pendenciasDeVerificacao(estado, { modo: 'final', marcasAtuais: marcasAtuais ?? {} })
-    if (pend.length) throw new ErroProducao(`concluir render recusado: ${mensagemDeRecusa(estado.filme, 'final', pend)}`)
-  }
+  exigirVerificacao(estado, { acao: 'concluir', fase, marcasAtuais })
   return { ...estado, marcos: { ...estado.marcos, [fase]: { em, ...(nota ? { nota: nota.trim() } : {}) } } }
 }
 
