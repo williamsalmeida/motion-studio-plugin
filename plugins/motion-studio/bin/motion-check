@@ -31,6 +31,8 @@ motion-check <id> --final [--fmt 16x9[,9x16]|all] [--arquivo <caminho>] [--mudo]
                      e mede vídeo, vazios e final nela. A marca é o sha1 dos fontes do
                      filme: editar qualquer arquivo dele (fora Markdown e production.json)
                      pede verificar de novo antes de aprovar o animatic
+                     slide (só aponta): lê a página do filme no Chromium do Playwright do
+                     estúdio, uma amostra por batida, e acha rótulo de canto e contador
   --final            mede o arquivo entregue (por padrão out/<id>/<id>-<fmt>.mp4 de cada
                      formato da timeline) na forma estrita: duração, tamanho, taxa de
                      quadros, yuv420p, bt709, áudio e −14 LUFS; mais vazios e final
