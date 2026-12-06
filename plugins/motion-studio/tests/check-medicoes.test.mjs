@@ -118,11 +118,17 @@ describe('video', () => {
   }
   const ESPERADO = { duracao: 2, largura: 1920, altura: 1080, fps: 60, audio: true }
   const bom = analisarQuadros(movendo(60))
-  const medir = (mudanca = {}) => medirVideo({ analise: bom, sonda: SONDA, lufs: -14.1, esperado: ESPERADO, estrito: true, ...mudanca })
+  const medir = (mudanca = {}) => medirVideo({ analise: bom, sonda: SONDA, lufs: -14.1, pico: -2.3, esperado: ESPERADO, estrito: true, ...mudanca })
 
   test('passa um render bom na forma estrita', () => {
     const r = medir()
     assert.equal(r.estado, 'ok', r.resumo)
+    assert.match(r.resumo, /-14,1 LUFS, pico -2,3 dBTP/)
+    assert.equal(r.numeros.pico, -2.3)
+  })
+
+  test('pico de −1,5 dBTP exato ainda passa', () => {
+    assert.equal(medir({ pico: -1.5 }).estado, 'ok')
   })
 
   test('arquivo que não decodifica falha', () => {
@@ -152,6 +158,8 @@ describe('video', () => {
     ['cor fora de bt709', { sonda: { ...SONDA, cor: { espaco: 'bt470bg', primarias: 'bt470bg', transferencia: 'smpte170m' } } }, /bt709/],
     ['cor sem marcação', { sonda: { ...SONDA, cor: {} } }, /bt709/],
     ['loudness fora de −14 ± 0,5 LUFS', { lufs: -16 }, /-16,0 LUFS/],
+    ['pico acima de −1,5 dBTP', { pico: -0.8 }, /pico -0,8 dBTP \(máximo -1,5 dBTP\)/],
+    ['pico não medido', { pico: null }, /pico não medido/],
   ]
   for (const [nome, mudanca, mensagem] of falhas) {
     test(`falha com ${nome}`, () => {
@@ -167,18 +175,18 @@ describe('video', () => {
   })
 
   test('mudo de propósito: sem áudio esperado, não exige áudio nem loudness', () => {
-    const r = medir({ sonda: { ...SONDA, temAudio: false }, lufs: null, esperado: { ...ESPERADO, audio: false } })
+    const r = medir({ sonda: { ...SONDA, temAudio: false }, lufs: null, pico: null, esperado: { ...ESPERADO, audio: false } })
     assert.equal(r.estado, 'ok', r.resumo)
   })
 
   test('fora da forma estrita, não confere tamanho, cor nem loudness', () => {
-    const r = medir({ estrito: false, sonda: { ...SONDA, largura: 960, altura: 540, fps: 30, cor: {} }, lufs: -20 })
+    const r = medir({ estrito: false, sonda: { ...SONDA, largura: 960, altura: 540, fps: 30, cor: {} }, lufs: -20, pico: 0 })
     assert.equal(r.estado, 'ok', r.resumo)
   })
 
-  test('num GIF, a forma estrita pula cor, áudio e loudness', () => {
+  test('num GIF, a forma estrita pula cor, áudio, loudness e pico', () => {
     const gif = { ...SONDA, gif: true, pixFmt: 'bgra', cor: {}, temAudio: false }
-    const r = medir({ sonda: gif, lufs: null })
+    const r = medir({ sonda: gif, lufs: null, pico: null })
     assert.equal(r.estado, 'ok', r.resumo)
   })
 })

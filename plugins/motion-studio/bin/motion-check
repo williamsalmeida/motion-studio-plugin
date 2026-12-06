@@ -39,11 +39,12 @@ motion-check <id> --final [--fmt 16x9[,9x16]|all] [--arquivo <caminho>] [--mudo]
                      (T1), barra de progresso (P1) e cartão de UI genérico (V5)
   --final            mede o arquivo entregue (por padrão out/<id>/<id>-<fmt>.mp4 de cada
                      formato da timeline) na forma estrita: duração, tamanho, taxa de
-                     quadros, yuv420p, bt709, áudio e −14 LUFS; mais vazios e final
+                     quadros, yuv420p, bt709, áudio, −14 LUFS e pico ≤ −1,5 dBTP; mais
+                     vazios e final
   --fmt              formatos a medir (padrão: todos os de FORMATS em timeline.js)
   --arquivo          (final) mede este arquivo em vez do render padrão (um formato só),
-                     como o GIF de um banner (num GIF não confere cor, áudio nem loudness)
-  --mudo             (final) o filme não tem áudio de propósito: não exige áudio nem loudness
+                     como o GIF de um banner (num GIF não confere cor, áudio, loudness nem pico)
+  --mudo             (final) o filme não tem áudio de propósito: não exige áudio, loudness nem pico
   --estudio <dir>    padrão: sobe a partir da pasta atual até achar films/
 
 Perfil da peça: sai das decisões objetivo e formato do registro (sem pergunta nova).

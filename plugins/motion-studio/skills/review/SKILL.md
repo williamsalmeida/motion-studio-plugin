@@ -82,8 +82,8 @@ ciclo.
 2. Rode `node films/<id>/render.mjs video --workers 6`.
 3. Rode `motion-check <id> --final`. Ele mede o arquivo entregue de cada
    formato na forma estrita: duração, tamanho, taxa de quadros, `yuv420p`,
-   BT.709, áudio e −14 LUFS, mais `vazios` e `final`. O relatório fica em
-   `out/<id>/check/final-<fmt>.json`.
+   BT.709, áudio, −14 LUFS e pico de no máximo −1,5 dBTP, mais `vazios` e
+   `final`. O relatório fica em `out/<id>/check/final-<fmt>.json`.
    - Entrega fora do padrão (o GIF de um banner): `motion-check <id> --final --fmt <fmt> --arquivo <caminho>`.
    - Filme sem áudio de propósito: `motion-check <id> --final --mudo`.
    - Falha: corrija e renderize de novo. Alarme falso só se libera com o ok do
@@ -93,7 +93,7 @@ ciclo.
    mesmo t. Meça com PSNR: o quadro certo dá em torno de 40 dB; o vizinho cai
    bem abaixo onde há movimento.
 5. Olhe de verdade um storyboard de 1 quadro por segundo.
-6. Rode `motion-production concluir <id> render --nota "<arquivo, duração, LUFS>"`.
+6. Rode `motion-production concluir <id> render --nota "<arquivo, duração, LUFS, pico>"`.
    Ele recusa enquanto o modo final tiver falha sem liberação.
 
 Se algo falhar, use `superpowers:systematic-debugging`. Um verify que

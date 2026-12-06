@@ -4,7 +4,7 @@
 //
 // A forma estrita (modo final) também confere o que a skill de revisão conferia
 // à mão no render final: tamanho do formato, taxa de quadros do filme, yuv420p,
-// BT.709 e loudness. Num GIF, pula cor, áudio e loudness.
+// BT.709, loudness e pico. Num GIF, pula cor, áudio, loudness e pico.
 import { CHAPADO_DESVIO } from './vazios.mjs'
 import { MUDANCA_MIN } from './final.mjs'
 import { num, resultado, seg } from './resultado.mjs'
@@ -17,6 +17,8 @@ export const DURACAO_TOL_S = 0.15
 /** Loudness de entrega (LUFS integrado) e tolerância. */
 export const LUFS_ALVO = -14
 export const LUFS_TOL = 0.5
+/** Pico máximo de entrega (true peak, dBTP). */
+export const PICO_MAX = -1.5
 /** Tolerância da taxa de quadros (fração do esperado). */
 export const FPS_TOL = 0.01
 
@@ -56,12 +58,14 @@ const PRETO_MAX = 3
  *   analise: import('./luma.mjs').Analise,
  *   sonda: Sonda,
  *   lufs: number|null,
+ *   pico?: number|null,
  *   esperado: Esperado,
  *   estrito: boolean,
  * }} entrada
+ *   lufs e pico: loudness integrada (LUFS) e true peak (dBTP) do áudio; null sem leitura
  * @returns {import('./resultado.mjs').Resultado}
  */
-export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
+export function medirVideo({ analise: a, sonda, lufs, pico = null, esperado, estrito }) {
   if (!sonda.valido) {
     return resultado('falha', `não é um vídeo válido (${sonda.erro ?? 'o ffprobe não leu o stream de vídeo'})`, {
       comoResolver: 'renderize de novo; se o render foi interrompido, o arquivo fica truncado.',
@@ -114,6 +118,12 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
           'normalize o mix para −14 LUFS integrado (skill soundtrack, audio/measure.mjs) e renderize de novo.',
         )
       }
+      if (sonda.temAudio && (pico === null || pico > PICO_MAX)) {
+        falha(
+          pico === null ? 'pico não medido' : `pico ${num(pico, 1)} dBTP (máximo ${num(PICO_MAX, 1)} dBTP)`,
+          'baixe o pico do mix (limitador com teto em −1,5 dBTP, medido depois do AAC; skill soundtrack, audio/measure.mjs) e renderize de novo.',
+        )
+      }
     }
   }
 
@@ -129,6 +139,7 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
     cor: sonda.cor,
     temAudio: sonda.temAudio,
     lufs,
+    pico,
   }
   if (problemas.length) {
     return resultado('falha', problemas.map((p) => p.falha).join('; '), { comoResolver: problemas.map((p) => p.como).join(' '), numeros })
@@ -136,6 +147,7 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
   const partes = [seg(sonda.duracao)]
   if (estrito) partes.push(`${sonda.largura}×${sonda.altura}`, `${num(sonda.fps ?? 0, 2).replace(/,00$/, '')} fps`)
   if (estrito && !sonda.gif) partes.push(sonda.pixFmt, 'bt709')
-  partes.push(sonda.temAudio ? `com áudio${lufs !== null && estrito ? ` ${num(lufs, 1)} LUFS` : ''}` : 'sem áudio')
+  const audio = estrito && lufs !== null ? ` ${num(lufs, 1)} LUFS${pico !== null ? `, pico ${num(pico, 1)} dBTP` : ''}` : ''
+  partes.push(sonda.temAudio ? `com áudio${audio}` : 'sem áudio')
   return resultado('ok', partes.join(', '), { numeros })
 }

@@ -5,7 +5,7 @@
 // emenda entre o último e o primeiro quadro (emenda.mjs).
 import { medirEmenda, tamanhoDaEmenda } from './emenda.mjs'
 import { analisarQuadros } from './luma.mjs'
-import { lerEmenda, lerLuma, medirLoudness, sondar } from './ffmpeg.mjs'
+import { lerEmenda, lerLuma, medirAudio, sondar } from './ffmpeg.mjs'
 import { medirFinal } from './final.mjs'
 import { aplicarPerfil } from './perfil.mjs'
 import { resultado } from './resultado.mjs'
@@ -49,8 +49,8 @@ export async function medirArquivo({ arquivo, esperado, estrito, perfil = 'filme
     return { medicoes: { video, ...naoMedidas(['vazios', 'final'], 'o arquivo não decodifica (ver vídeo)') } }
   }
   const analise = analisarQuadros(quadros)
-  const lufs = sonda.temAudio && !sonda.gif ? medirLoudness(arquivo) : null
+  const { lufs, pico } = sonda.temAudio && !sonda.gif ? medirAudio(arquivo) : { lufs: null, pico: null }
   const emenda = perfil === 'loop' ? medirEmenda(await lerEmenda(arquivo, tamanhoDaEmenda(sonda.largura, sonda.altura))) : undefined
-  const medicoes = { video: medirVideo({ analise, sonda, lufs, esperado, estrito }), vazios: medirVazios(analise, relogio), final: medirFinal(analise, relogio) }
+  const medicoes = { video: medirVideo({ analise, sonda, lufs, pico, esperado, estrito }), vazios: medirVazios(analise, relogio), final: medirFinal(analise, relogio) }
   return { medicoes: aplicarPerfil(medicoes, { perfil, emenda }) }
 }

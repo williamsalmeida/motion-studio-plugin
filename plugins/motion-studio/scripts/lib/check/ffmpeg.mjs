@@ -111,15 +111,19 @@ export async function lerLuma(arquivo) {
 }
 
 /**
- * Loudness integrada (LUFS, EBU R128) do áudio do arquivo; null sem áudio ou sem leitura.
+ * Loudness integrada (LUFS, EBU R128) e true peak (dBTP) do áudio do arquivo,
+ * do resumo do ebur128; null no que não deu para ler (sem áudio, silêncio).
  * @param {string} arquivo
- * @returns {number|null}
+ * @returns {{ lufs: number|null, pico: number|null }}
  */
-export function medirLoudness(arquivo) {
-  const r = spawnSync('ffmpeg', ['-nostats', '-hide_banner', '-i', arquivo, '-vn', '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+export function medirAudio(arquivo) {
+  const r = spawnSync('ffmpeg', ['-nostats', '-hide_banner', '-i', arquivo, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const resumo = r.stderr.slice(r.stderr.lastIndexOf('Summary:'))
-  const m = /I:\s+(-?[\d.]+) LUFS/.exec(resumo)
-  return m ? Number(m[1]) : null
+  const numero = (rx) => {
+    const m = rx.exec(resumo)
+    return m ? Number(m[1]) : null
+  }
+  return { lufs: numero(/I:\s+(-?[\d.]+) LUFS/), pico: numero(/Peak:\s+(-?[\d.]+) dBFS/) }
 }
 
 /**

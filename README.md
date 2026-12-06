@@ -138,7 +138,7 @@ qualidade e no render final; você não precisa chamá-lo.
 
 | Medição | Efeito | O que confere |
 |---|---|---|
-| `video` | bloqueia | o arquivo existe, tem a duração do filme e tem áudio quando o filme tem trilha. No modo final, também tamanho, taxa de quadros, `yuv420p`, BT.709 e −14 LUFS |
+| `video` | bloqueia | o arquivo existe, tem a duração do filme e tem áudio quando o filme tem trilha. No modo final, também tamanho, taxa de quadros, `yuv420p`, BT.709, −14 LUFS e pico de no máximo −1,5 dBTP |
 | `vazios` | bloqueia | nenhum quadro chapado por mais de 0,1 s |
 | `final` | bloqueia | o filme termina em movimento: no máximo 1,4 s parado no fim |
 | `movimento` | só aponta | saltos, paradas secas, arrancadas, degraus e trechos parados, com o corte mais próximo |

@@ -85,6 +85,8 @@ describe('motion-check --final', { skip }, () => {
     const rel = JSON.parse(fs.readFileSync(path.join(dir, f.relatorio), 'utf8'))
     assert.equal(rel.formato, '16x9')
     assert.equal(rel.medicoes.video.numeros.largura, W)
+    assert.ok(rel.medicoes.video.numeros.pico <= -1.5, `pico ${rel.medicoes.video.numeros.pico}`)
+    assert.match(r.stdout, /pico -\d+,\d dBTP/)
 
     const c = run('motion-production', ['concluir', 'demo', 'render'], dir)
     assert.equal(c.status, 0, c.stderr)
