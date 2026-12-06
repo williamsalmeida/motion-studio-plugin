@@ -7,15 +7,15 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { marcaDosFontes } from '../scripts/lib/check/marca.mjs'
 import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { NODE_MODULES, semPlaywright } from './apoio/playwright.mjs'
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
 const run = (bin, args, cwd, env = process.env) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8', env })
@@ -255,20 +255,6 @@ describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
 // ---------------------------------------------------------------------------
 // Filme criado pelo kit, renderizado no Chromium do Playwright do estúdio.
 
-/** node_modules do estúdio de trabalho (de onde vem o Playwright). */
-const NODE_MODULES = process.env.MOTION_STUDIO_NODE_MODULES ?? path.join(os.homedir(), 'projects', 'motion-studio', 'node_modules')
-
-async function semPlaywright() {
-  try {
-    const resolvido = createRequire(path.join(NODE_MODULES, '..', 'package.json')).resolve('playwright')
-    const mod = await import(pathToFileURL(resolvido).href)
-    const browser = await (mod.chromium ?? mod.default.chromium).launch({ timeout: 30_000 })
-    await browser.close()
-    return false
-  } catch (error) {
-    return `Playwright do estúdio indisponível (${NODE_MODULES}): ${error instanceof Error ? error.message.split('\n')[0] : error}`
-  }
-}
 const skipKit = skip || (await semPlaywright())
 
 describe('motion-check (revisão) num filme criado pelo kit', { skip: skipKit, timeout: 600_000 }, () => {
