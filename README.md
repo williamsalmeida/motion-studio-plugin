@@ -252,6 +252,11 @@ cd plugins/motion-studio && npm test
 claude plugin validate . --strict && claude plugin validate ../.. --strict
 ```
 
+Os testes de integração usam o ffmpeg do PATH e o Playwright do estúdio de
+trabalho: `MOTION_STUDIO_NODE_MODULES` aponta o node_modules exato,
+`MOTION_STUDIO_DIR` aponta o estúdio, e sem nenhum dos dois vale
+`~/projects/motion-studio`.
+
 Com o repositório clonado, `claude --plugin-dir plugins/motion-studio`
 carrega o estúdio sem instalar. Com o marketplace apontando para o clone
 local, as edições valem na sessão seguinte ou depois de `/reload-plugins`.

@@ -1,13 +1,31 @@
 // O Playwright dos testes de integração vem do estúdio de trabalho (o plugin
 // não tem dependências npm). Um estúdio temporário ganha um node_modules
 // simbólico para ele.
+//
+// Onde procurar, em ordem: MOTION_STUDIO_NODE_MODULES (o node_modules exato),
+// MOTION_STUDIO_DIR/node_modules (o mesmo estúdio que os bin/ usam) e, sem
+// nenhum dos dois, ~/projects/motion-studio/node_modules, que é o estúdio que
+// a skill setup e o README recomendam criar.
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-/** node_modules do estúdio de trabalho (de onde vem o Playwright). */
-export const NODE_MODULES = process.env.MOTION_STUDIO_NODE_MODULES ?? path.join(os.homedir(), 'projects', 'motion-studio', 'node_modules')
+/** Estúdio padrão da skill setup (`motion-setup instalar --estudio ~/projects/motion-studio`). */
+export const ESTUDIO_PADRAO = path.join('projects', 'motion-studio')
+
+/**
+ * node_modules do estúdio de trabalho (de onde vem o Playwright).
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} home
+ */
+export function nodeModulesDoEstudio(env, home) {
+  if (env.MOTION_STUDIO_NODE_MODULES) return env.MOTION_STUDIO_NODE_MODULES
+  if (env.MOTION_STUDIO_DIR) return path.join(env.MOTION_STUDIO_DIR, 'node_modules')
+  return path.join(home, ESTUDIO_PADRAO, 'node_modules')
+}
+
+export const NODE_MODULES = nodeModulesDoEstudio(process.env, os.homedir())
 
 /** `false` se o Chromium do Playwright abre; senão, o motivo (para o `skip` dos testes). */
 export async function semPlaywright() {
