@@ -97,3 +97,47 @@ export function medirLoudness(arquivo) {
   const m = /I:\s+(-?[\d.]+) LUFS/.exec(resumo)
   return m ? Number(m[1]) : null
 }
+
+/**
+ * O primeiro, o penúltimo e o último quadro do arquivo, em RGB no tamanho da
+ * emenda (emenda.mjs), na taxa do próprio arquivo. Decodifica o vídeo inteiro
+ * guardando só esses três. null se o arquivo tem menos de dois quadros.
+ * @param {string} arquivo
+ * @param {{ largura: number, altura: number }} tamanho
+ * @returns {Promise<{ largura: number, altura: number, primeiro: Uint8Array, penultimo: Uint8Array, ultimo: Uint8Array } | null>}
+ */
+export function lerEmenda(arquivo, { largura, altura }) {
+  const tam = largura * altura * 3
+  return new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', ['-v', 'error', '-i', arquivo, '-an', '-vf', `scale=${largura}:${altura}:flags=area`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let resto = Buffer.alloc(0)
+    let primeiro = null
+    let penultimo = null
+    let ultimo = null
+    let n = 0
+    let erro = ''
+    p.stdout.on('data', (b) => {
+      const tudo = resto.length ? Buffer.concat([resto, b]) : b
+      let i = 0
+      for (; i + tam <= tudo.length; i += tam) {
+        const q = Uint8Array.from(tudo.subarray(i, i + tam))
+        primeiro ??= q
+        penultimo = ultimo
+        ultimo = q
+        n++
+      }
+      resto = Buffer.from(tudo.subarray(i))
+    })
+    p.stderr.on('data', (b) => (erro += b))
+    p.on('error', reject)
+    p.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`o ffmpeg não decodificou ${arquivo}: ${erro.trim().split('\n').at(-1) ?? code}`))
+        return
+      }
+      resolve(n >= 2 ? { largura, altura, primeiro, penultimo, ultimo } : null)
+    })
+  })
+}
