@@ -8,7 +8,7 @@ export const ESTADOS = ['ok', 'falha', 'aviso', 'nao-se-aplica', 'nao-mediu']
 
 /**
  * @typedef {'ok'|'falha'|'aviso'|'nao-se-aplica'|'nao-mediu'} Estado
- * @typedef {{ de: number, ate: number }} Trecho em segundos
+ * @typedef {{ de: number, ate: number, batidas?: [number, number] }} Trecho em segundos; batidas: o mesmo trecho no relógio do filme, quando há
  * @typedef {{
  *   estado: Estado,
  *   resumo: string,

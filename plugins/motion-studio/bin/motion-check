@@ -104,7 +104,7 @@ function formatosAMedir(flags, timeline) {
  * Modo final: mede o arquivo entregue de cada formato. A marca é o sha1 dele.
  * @returns {Promise<Medido[]>}
  */
-async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) {
+async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil, relogio }) {
   if (flags.arquivo && formatos.length > 1) throw new ErroUso(`--arquivo mede um formato só; diga qual com --fmt (${formatos.join(', ')})`)
   const alvos = formatos.map((fmt) => ({ fmt, arquivo: path.resolve(estudio, flags.arquivo ?? renderFinalPadrao(id, fmt)) }))
   const faltam = alvos.filter((a) => !fs.existsSync(a.arquivo))
@@ -121,6 +121,7 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil }
           arquivo,
           estrito: true,
           perfil,
+          relogio,
           esperado: { duracao: timeline.duracao, largura: timeline.formatos[fmt].W, altura: timeline.formatos[fmt].H, fps: timeline.fps, audio: !flags.mudo },
         })
       : { medicoes: naoMedidas(MEDICOES_DO_MODO.final, timeline.motivo) }
@@ -228,7 +229,7 @@ async function main() {
   // Relógio do filme (batidas ↔ segundos): o mesmo para todas as medições.
   const { relogio, aviso } = timeline.ok ? lerRelogio(estudio, id, timeline) : { relogio: null, aviso: null }
   if (aviso) console.error(`motion-check: aviso: ${aviso}`)
-  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) : await medirPrevias({ estudio, id, timeline, formatos, perfil, relogio })
+  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil, relogio }) : await medirPrevias({ estudio, id, timeline, formatos, perfil, relogio })
   return registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos })
 }
 

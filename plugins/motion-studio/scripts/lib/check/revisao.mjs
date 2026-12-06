@@ -42,7 +42,7 @@ export const MEDIDORES_DA_REVISAO = [
     nomes: ['video', 'vazios', 'final'],
     precisaDaPrevia: true,
     medir: async (ctx) =>
-      (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, perfil: ctx.perfil, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
+      (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, perfil: ctx.perfil, relogio: ctx.relogio, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
   },
   {
     // Só aponta (ok ou aviso): saltos, paradas secas, arrancadas, degraus e trechos parados.

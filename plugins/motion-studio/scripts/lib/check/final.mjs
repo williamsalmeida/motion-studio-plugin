@@ -6,6 +6,7 @@
 // (0–255, luma 96×54). Deriva lenta de escala ou posição conta como parada, de
 // propósito, como no original: um fecho que só deriva não passa.
 import { trechos } from './luma.mjs'
+import { comBatidas, naBatida } from './relogio.mjs'
 import { num, resultado, seg } from './resultado.mjs'
 
 /** Diferença média mínima para um quadro contar como mudança. */
@@ -27,15 +28,17 @@ export function paradoNoFim(a) {
 
 /**
  * @param {import('./luma.mjs').Analise} a
+ * @param {import('./relogio.mjs').Relogio|null} [relogio] para dizer desde quando também em batidas
  * @returns {import('./resultado.mjs').Resultado}
  */
-export function medirFinal(a) {
+export function medirFinal(a, relogio = null) {
   const duracao = a.n / a.fps
   const parado = paradoNoFim(a)
   const numeros = { parado }
   if (parado > FINAL_MAX_S) {
-    const onde = [{ de: duracao - parado, ate: duracao }]
-    return resultado('falha', `parado ${seg(parado)} no fim (de ${seg(duracao - parado)} até o fim; máximo ${num(FINAL_MAX_S, 1)} s)`, {
+    const inicio = duracao - parado
+    const onde = [comBatidas({ de: inicio, ate: duracao }, relogio)]
+    return resultado('falha', `parado ${seg(parado)} no fim (de ${seg(inicio)}${naBatida(inicio, relogio)} até o fim; máximo ${num(FINAL_MAX_S, 1)} s)`, {
       onde,
       numeros,
       comoResolver:

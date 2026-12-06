@@ -107,6 +107,17 @@ describe('motion-check --final', { skip }, () => {
     assert.match(c.stderr, /motion-check demo --final/)
   })
 
+  test('com BEAT na timeline, o "onde" das que bloqueiam vem também em batidas', () => {
+    const dir = estudio({ timeline: `export const FPS = ${FPS}\nexport const BEAT = 0.5\nexport const DURATION = ${DUR}\nexport const FORMATS = ${JSON.stringify({ '16x9': { W, H } })}\n` })
+    const s = (d) => `testsrc2=s=${W}x${H}:r=${FPS}:d=${d}`
+    gerar(mp4(dir), { video: `${s(1)}[a];color=black:s=${W}x${H}:r=${FPS}:d=1[b];${s(1)}[c];[a][b][c]concat=n=3:v=1:a=0` })
+    const r = check(dir)
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stdout, /vazios\s+falha.*1,00–2,00 s \(b2,0–b4,0\)/)
+    const rel = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'demo', 'check', 'final-16x9.json'), 'utf8'))
+    assert.deepEqual(rel.medicoes.vazios.onde, [{ de: 1, ate: 2, batidas: [2, 4] }])
+  })
+
   test('imagem parada no fim: final falha', () => {
     const dir = estudio()
     gerar(mp4(dir), { video: `testsrc2=s=${W}x${H}:r=${FPS}:d=1,tpad=stop_mode=clone:stop_duration=2` })

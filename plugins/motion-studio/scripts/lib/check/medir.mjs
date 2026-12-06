@@ -30,10 +30,11 @@ export function naoMedidas(nomes, motivo, comoResolver = COMO_RESOLVER_FORA_DO_C
 
 /**
  * Mede vídeo, vazios e final num arquivo, ajustados ao perfil da peça.
- * @param {{ arquivo: string, esperado: import('./video.mjs').Esperado, estrito: boolean, perfil?: import('./perfil.mjs').Perfil }} entrada
+ * @param {{ arquivo: string, esperado: import('./video.mjs').Esperado, estrito: boolean, perfil?: import('./perfil.mjs').Perfil, relogio?: import('./relogio.mjs').Relogio|null }} entrada
+ *   relogio: o do filme, para dar os trechos também em batidas
  * @returns {Promise<{ medicoes: Record<string, import('./resultado.mjs').Resultado> }>}
  */
-export async function medirArquivo({ arquivo, esperado, estrito, perfil = 'filme' }) {
+export async function medirArquivo({ arquivo, esperado, estrito, perfil = 'filme', relogio = null }) {
   const sonda = sondar(arquivo)
   if (!sonda.valido) {
     const video = medirVideo({ analise: analisarQuadros([]), sonda, lufs: null, esperado, estrito })
@@ -50,6 +51,6 @@ export async function medirArquivo({ arquivo, esperado, estrito, perfil = 'filme
   const analise = analisarQuadros(quadros)
   const lufs = sonda.temAudio && !sonda.gif ? medirLoudness(arquivo) : null
   const emenda = perfil === 'loop' ? medirEmenda(await lerEmenda(arquivo, tamanhoDaEmenda(sonda.largura, sonda.altura))) : undefined
-  const medicoes = { video: medirVideo({ analise, sonda, lufs, esperado, estrito }), vazios: medirVazios(analise), final: medirFinal(analise) }
+  const medicoes = { video: medirVideo({ analise, sonda, lufs, esperado, estrito }), vazios: medirVazios(analise, relogio), final: medirFinal(analise, relogio) }
   return { medicoes: aplicarPerfil(medicoes, { perfil, emenda }) }
 }

@@ -1,6 +1,7 @@
 // Relógio do filme para o motion-check: batidas ↔ segundos, do mesmo jeito que
 // o makeBeatClock da timeline do kit (grid medido em audio/beats.json quando
 // há, senão o BEAT teórico). Puro: quem lê os arquivos passa os valores.
+import { num, trecho } from './resultado.mjs'
 
 /**
  * @typedef {{ segundos: (batida: number) => number, batida: (segundos: number) => number }} Relogio
@@ -36,6 +37,20 @@ export function relogioDoFilme(timeline, grade) {
   if (!positivo(beat)) return null
   return { segundos: (b) => b * beat, batida: (t) => t / beat }
 }
+
+/** " (b2,5)": o instante em batidas, ou '' sem relógio. */
+export const naBatida = (t, relogio) => (relogio ? ` (b${num(relogio.batida(t), 1)})` : '')
+
+/**
+ * O trecho com as batidas de início e fim, quando há relógio.
+ * @param {import('./resultado.mjs').Trecho} t
+ * @param {Relogio|null} relogio
+ * @returns {import('./resultado.mjs').Trecho}
+ */
+export const comBatidas = (t, relogio) => (relogio ? { ...t, batidas: [relogio.batida(t.de), relogio.batida(t.ate)] } : t)
+
+/** "1,00–2,00 s (b2,0–b4,0)": o trecho em segundos e, se ele tem, em batidas. */
+export const trechoNoRelogio = (t) => `${trecho(t)}${t.batidas ? ` (b${num(t.batidas[0], 1)}–b${num(t.batidas[1], 1)})` : ''}`
 
 /**
  * Quadros dos cortes declarados na timeline (`EV.cuts`, em batidas) num vídeo de `fps`.

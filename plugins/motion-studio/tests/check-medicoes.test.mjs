@@ -7,6 +7,7 @@ import { ALTURA, analisarQuadros, LARGURA } from '../scripts/lib/check/luma.mjs'
 import { medirFinal } from '../scripts/lib/check/final.mjs'
 import { medirVazios } from '../scripts/lib/check/vazios.mjs'
 import { medirVideo } from '../scripts/lib/check/video.mjs'
+import { relogioDoFilme } from '../scripts/lib/check/relogio.mjs'
 
 const N = LARGURA * ALTURA
 
@@ -38,6 +39,12 @@ describe('vazios', () => {
     assert.deepEqual(r.onde, [{ de: 1, ate: 2 }])
     assert.match(r.resumo, /1,00–2,00 s/)
     assert.ok(r.comoResolver)
+  })
+
+  test('com o relógio do filme, diz onde também em batidas', () => {
+    const r = medirVazios(analisarQuadros([...movendo(30), ...repete(chapado(0), 30), ...movendo(30, 30)]), relogioDoFilme({ BEAT: 0.5 }))
+    assert.deepEqual(r.onde, [{ de: 1, ate: 2, batidas: [2, 4] }])
+    assert.match(r.resumo, /1,00–2,00 s \(b2,0–b4,0\)/)
   })
 
   test('um mergulho de até 0,1 s (3 quadros a 30 fps) numa transição não conta', () => {
@@ -73,6 +80,13 @@ describe('final', () => {
     assert.ok(Math.abs(r.onde[0].ate - r.onde[0].de - 2) < 0.05, `parado ${r.onde[0].ate - r.onde[0].de} s`)
     assert.match(r.resumo, /parado/)
     assert.ok(r.comoResolver)
+  })
+
+  test('com o relógio do filme, diz desde que batida está parado', () => {
+    const r = medirFinal(analisarQuadros([...movendo(30), ...repete(textura(30), 60)]), relogioDoFilme({ BEAT: 0.5 }))
+    assert.equal(r.estado, 'falha')
+    assert.deepEqual(r.onde[0].batidas.map((b) => Math.round(b * 10) / 10), [2.1, 6])
+    assert.match(r.resumo, /de 1,0\d s \(b2,1\) até o fim/)
   })
 
   test('só avisa quando termina em movimento (parado < 0,6 s)', () => {

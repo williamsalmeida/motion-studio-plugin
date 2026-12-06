@@ -10,7 +10,8 @@
 // Unidade de tudo: diferença absoluta média de luma (0–255) por célula de uma
 // grade 8×8, entre um quadro e o anterior. Funções puras: os testes passam
 // quadros sintéticos; a decodificação fica em movimento-ffmpeg.mjs.
-import { num, resultado, trecho } from './resultado.mjs'
+import { naBatida } from './relogio.mjs'
+import { resultado, trecho } from './resultado.mjs'
 
 /** Lado da grade de células (8×8 = 64). */
 export const GRADE = 8
@@ -306,7 +307,6 @@ const NO_RESUMO = 3
  */
 
 const batidaEm = (relogio, t) => (relogio ? relogio.batida(t) : null)
-const comBatida = (t, relogio) => (relogio ? ` (b${num(relogio.batida(t), 1)})` : '')
 
 /**
  * A medição "movimento" de um vídeo: `aviso` com os achados, ou `ok`. Nunca `falha`.
@@ -352,7 +352,7 @@ export function medirMovimento({ dados, declarados = [], relogio = null }) {
     const k = achados.filter((x) => x.tipo === tipo).length
     return k ? `${k} ${nome[k > 1 ? 1 : 0]}` : null
   }).filter(Boolean)
-  const local = (x) => `${NOME_DO_TIPO[x.tipo]} ${trecho({ de: x.segundos[0], ate: x.segundos[1] })}${comBatida(x.segundos[0], relogio)}${x.posicao ? ` ${x.posicao}` : ''}`
+  const local = (x) => `${NOME_DO_TIPO[x.tipo]} ${trecho({ de: x.segundos[0], ate: x.segundos[1] })}${naBatida(x.segundos[0], relogio)}${x.posicao ? ` ${x.posicao}` : ''}`
   // No terminal, os padrões de movimento antes dos trechos parados (que são mais comuns).
   const ordem = (x) => TIPOS.findIndex((t) => t.tipo === x.tipo)
   const destaques = [...achados].sort((x, y) => ordem(x) - ordem(y) || x.quadros[0] - y.quadros[0])
