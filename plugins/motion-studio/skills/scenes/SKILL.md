@@ -76,6 +76,23 @@ técnico e visual do estúdio.
   vai numa placa branca com respiro.
 - Legenda com fundo só sob o texto.
 
+## Marcas para o verificador de slide
+
+O `motion-check` lê a página do filme e aponta o que tem cara de slide:
+rótulo de canto, contador de capítulo, título à esquerda com cartão ao lado,
+cartão de UI genérico. Interface e legenda seguem outras regras: marque-as
+no elemento que as contém (`el.dataset.ui = ''` ou o atributo no HTML):
+
+| Atributo | Quando usar | O que muda no verificador |
+|---|---|---|
+| `data-ui` | UI do produto redesenhada em DOM pela cena | fica fora de todas as regras, menos a do cartão de UI genérico (V5) |
+| `data-ui="captured"` | contêiner da UI real capturada (`motion-studio:ui-capture`) | fica fora de todas, inclusive do V5 |
+| `data-legenda` | legenda da narração | fica fora de tudo; o `lib/subtitles.js` do kit já marca |
+
+Marque só o que é interface ou legenda. Um título marcado como `data-ui`
+esconde um slide da medição, e o revisor aponta isso como problema real.
+Texto dentro de `<img>` ou `<canvas>` não aparece para o verificador.
+
 ## Kit (`films/<id>/lib`)
 
 | Módulo | Para quê |
