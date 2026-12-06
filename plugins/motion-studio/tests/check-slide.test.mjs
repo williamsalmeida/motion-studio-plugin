@@ -134,6 +134,16 @@ describe('motion-check (revisão): slide lê a página do filme', { skip: skipPa
     assert.equal(a.status, 0, a.stderr)
   })
 
+  test('com audio/beats.json, as amostras seguem o grid medido (o relógio do filme)', () => {
+    const dir = estudio({ comPlaywright: true })
+    fs.mkdirSync(path.join(dir, 'films', 'demo', 'audio'))
+    fs.writeFileSync(path.join(dir, 'films', 'demo', 'audio', 'beats.json'), JSON.stringify({ beats: [0, 0.6, 1.2, 1.8, 2.4] }))
+    const r = run('motion-check', ['demo'], dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    const [c1] = relatorio(dir).medicoes.slide.numeros.achados
+    assert.deepEqual(c1.instantes.map((i) => [i.t, i.batida]), [[1.5, 2], [2.1, 3], [2.7, 4]])
+  })
+
   test('página que falha no setup: slide sai nao-mediu com o erro, e o resto mede', () => {
     const dir = estudio({ comPlaywright: true })
     fs.writeFileSync(path.join(dir, 'films', 'demo', 'index.html'), '<script>window.__error = "cena quebrada"</script>')

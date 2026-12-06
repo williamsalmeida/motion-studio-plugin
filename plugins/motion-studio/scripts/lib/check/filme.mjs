@@ -9,6 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { relogioDoFilme } from './relogio.mjs'
+
 /**
  * `modulo` é a timeline importada inteira, para medições que precisam de mais
  * que o contrato mínimo (EV.cuts, BEAT, SECTIONS, SUBTITLES). Não vai para o
@@ -44,6 +46,27 @@ export async function lerTimeline(estudio, id) {
   const ruins = Object.entries(t.FORMATS).filter(([, f]) => !positivo(f?.W) || !positivo(f?.H))
   if (ruins.length) return { ok: false, motivo: `${rel}: FORMATS sem W/H em ${ruins.map(([k]) => k).join(', ')}` }
   return { ok: true, duracao: t.DURATION, fps: t.FPS, formatos: t.FORMATS, modulo: t }
+}
+
+/**
+ * O relógio do filme (batidas ↔ segundos), o mesmo que a página do filme usa:
+ * o grid medido em films/<id>/audio/beats.json quando existe, senão o BEAT da
+ * timeline. Como o film.js do kit, um beats.json ilegível cai no BEAT teórico;
+ * aqui com um aviso, para quem roda saber que as batidas não vêm do grid.
+ * @param {string} estudio
+ * @param {string} id
+ * @param {TimelineOk} timeline
+ * @returns {{ relogio: import('./relogio.mjs').Relogio|null, aviso: string|null }}
+ */
+export function lerRelogio(estudio, id, timeline) {
+  const arquivo = path.join(estudio, 'films', id, 'audio', 'beats.json')
+  if (!fs.existsSync(arquivo)) return { relogio: relogioDoFilme(timeline.modulo), aviso: null }
+  try {
+    return { relogio: relogioDoFilme(timeline.modulo, JSON.parse(fs.readFileSync(arquivo, 'utf8')).beats), aviso: null }
+  } catch (error) {
+    const motivo = error instanceof Error ? error.message : String(error)
+    return { relogio: relogioDoFilme(timeline.modulo), aviso: `${path.relative(estudio, arquivo)} ilegível (${motivo}): as batidas saem do BEAT da timeline, como no filme` }
+  }
 }
 
 /** O que o relatório guarda da timeline: o contrato mínimo, ou o motivo de estar fora dele. */

@@ -1,17 +1,14 @@
-// I/O da medição "movimento": decodifica o vídeo com o ffmpeg e lê o grid de
-// batidas do filme. Toda decisão fica em movimento.mjs (puro).
+// I/O da medição "movimento": decodifica o vídeo com o ffmpeg. Toda decisão
+// fica em movimento.mjs (puro); o relógio do filme chega pronto no contexto.
 //
 // A decodificação segue o `motionFrames` do cinetic (MIT, © 2026 Leonxlnx; ver
 // LICENSES.md): luma de 160 px de largura (`scale=…:flags=area,format=gray`)
 // por pipe, processada quadro a quadro sem guardar a imagem. Alterada: o vídeo
 // é normalizado a 30 fps (o original lê na taxa do arquivo) e sem trecho
 // (`--range`) nem as estatísticas por ladrilho.
-import fs from 'node:fs'
-import path from 'node:path'
-
 import { lerQuadrosDoFfmpeg, sondar } from './ffmpeg.mjs'
 import { medidorDeMudanca, medirMovimento, quadroDeMovimento } from './movimento.mjs'
-import { quadrosDosCortes, relogioDoFilme } from './relogio.mjs'
+import { quadrosDosCortes } from './relogio.mjs'
 
 /** Largura da luma da análise de movimento (a do original). */
 export const LARGURA_MOVIMENTO = 160
@@ -49,31 +46,12 @@ export async function lerMovimento(arquivo) {
 }
 
 /**
- * O grid de batidas medido do filme (`beats` de films/<id>/audio/beats.json), ou null se não existe.
- * Um beats.json ilegível é erro: o relógio do filme estaria errado.
- * @param {string} estudio
- * @param {string} id
- * @returns {number[]|null}
- */
-export function lerGradeDeBatidas(estudio, id) {
-  const arquivo = path.join(estudio, 'films', id, 'audio', 'beats.json')
-  if (!fs.existsSync(arquivo)) return null
-  try {
-    return JSON.parse(fs.readFileSync(arquivo, 'utf8')).beats ?? null
-  } catch (error) {
-    throw new Error(`${path.relative(estudio, arquivo)} ilegível: ${error instanceof Error ? error.message : error}`)
-  }
-}
-
-/**
  * A medição "movimento" da prévia do modo revisão.
  * @param {import('./revisao.mjs').ContextoDaRevisao} ctx
  * @returns {Promise<import('./resultado.mjs').Resultado>}
  */
 export async function medirMovimentoDaPrevia(ctx) {
   if (!ctx.previa.ok) throw new Error('sem prévia para medir')
-  const timeline = ctx.timeline.modulo
-  const relogio = relogioDoFilme(timeline, lerGradeDeBatidas(ctx.estudio, ctx.id))
-  const declarados = quadrosDosCortes(timeline, relogio, FPS_MOVIMENTO)
-  return medirMovimento({ dados: await lerMovimento(ctx.previa.arquivo), declarados, relogio })
+  const declarados = quadrosDosCortes(ctx.timeline.modulo, ctx.relogio, FPS_MOVIMENTO)
+  return medirMovimento({ dados: await lerMovimento(ctx.previa.arquivo), declarados, relogio: ctx.relogio })
 }

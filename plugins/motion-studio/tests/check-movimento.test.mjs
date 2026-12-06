@@ -2,9 +2,13 @@
 // sobre quadros sintéticos: cada quadro traz a diferença média por célula da
 // grade 8×8 em relação ao anterior (0–255), como a decodificação entrega.
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, test } from 'node:test'
 
 import { analisarMovimento, dadosDeMovimento, medirMovimento } from '../scripts/lib/check/movimento.mjs'
+import { lerRelogio } from '../scripts/lib/check/filme.mjs'
 import { quadrosDosCortes, relogioDoFilme } from '../scripts/lib/check/relogio.mjs'
 
 const FPS = 30
@@ -122,6 +126,26 @@ describe('relógio do filme (batidas ↔ segundos)', () => {
     assert.equal(r.batida(0.875), 1.5)
     // Depois do último ponto, segue o último intervalo (como o makeBeatClock do kit).
     assert.equal(r.batida(2.25), 4)
+  })
+
+  test('um grid que não cresce (batidas repetidas ou fora de ordem) é ignorado: vale o BEAT', () => {
+    assert.equal(relogioDoFilme({ BEAT: 0.5 }, [0, 0.5, 0.5, 1]).segundos(4), 2)
+    assert.equal(relogioDoFilme({ BEAT: 0.5 }, [0, 1, 0.75]).segundos(4), 2)
+  })
+
+  test('lerRelogio usa o beats.json do filme; ilegível, cai no BEAT com um aviso (como o film.js do kit)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estudio-relogio-'))
+    const audio = path.join(dir, 'films', 'demo', 'audio')
+    fs.mkdirSync(audio, { recursive: true })
+    const timeline = { modulo: { BEAT: 0.5 } }
+    assert.deepEqual(lerRelogio(dir, 'demo', timeline).aviso, null)
+    assert.equal(lerRelogio(dir, 'demo', timeline).relogio.segundos(2), 1)
+    fs.writeFileSync(path.join(audio, 'beats.json'), JSON.stringify({ beats: [0, 0.6, 1.2] }))
+    assert.equal(lerRelogio(dir, 'demo', timeline).relogio.segundos(2), 1.2)
+    fs.writeFileSync(path.join(audio, 'beats.json'), '{ quebrado')
+    const { relogio, aviso } = lerRelogio(dir, 'demo', timeline)
+    assert.equal(relogio.segundos(2), 1)
+    assert.match(aviso, /films\/demo\/audio\/beats\.json ilegível .*BEAT da timeline/)
   })
 
   test('sem BEAT nem grid não há batidas', () => {

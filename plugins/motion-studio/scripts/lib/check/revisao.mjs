@@ -26,10 +26,12 @@ import { medirSlide } from './slide.mjs'
  *   timeline: import('./filme.mjs').TimelineOk,
  *   previa: { ok: true, arquivo: string } | { ok: false, motivo: string, comoResolver: string },
  *   temMix: boolean,
+ *   relogio: import('./relogio.mjs').Relogio|null,
  * }} ContextoDaRevisao
  *   timeline.modulo: a timeline importada (EV.cuts, BEAT, SECTIONS…);
  *   previa.arquivo: caminho absoluto do MP4 renderizado agora (960 px, 30 fps no kit);
- *   temMix: o filme tem audio/mix.wav, então a prévia precisa ter áudio
+ *   temMix: o filme tem audio/mix.wav, então a prévia precisa ter áudio;
+ *   relogio: batidas ↔ segundos do filme (filme.mjs, lerRelogio), o mesmo para todas as medições
  * @typedef {{ nomes: string[], precisaDaPrevia: boolean, medir: (ctx: ContextoDaRevisao) => Promise<Record<string, Resultado>> }} Medidor
  */
 

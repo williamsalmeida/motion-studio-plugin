@@ -10,11 +10,13 @@ const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 /**
  * @param {Record<string, unknown>} timeline o módulo da timeline (usa BEAT)
- * @param {unknown} [grade] `beats` de audio/beats.json: segundos de cada batida
+ * @param {unknown} [grade] `beats` de audio/beats.json: segundos de cada batida, crescentes
  * @returns {Relogio|null} null sem BEAT nem grid
  */
 export function relogioDoFilme(timeline, grade) {
-  const g = Array.isArray(grade) && grade.length >= 2 && grade.every((v) => typeof v === 'number' && Number.isFinite(v)) ? grade : null
+  // O grid só vale se cresce sempre: um trecho nulo ou negativo quebraria a conversão (e quem itera batidas).
+  const crescente = (v, i, g) => typeof v === 'number' && Number.isFinite(v) && (i === 0 || v > g[i - 1])
+  const g = Array.isArray(grade) && grade.length >= 2 && grade.every(crescente) ? grade : null
   if (g) {
     const ultimo = g.length - 2
     const trecho = (i) => g[i + 1] - g[i]

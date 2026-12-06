@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
+import { relogioDoFilme } from '../scripts/lib/check/relogio.mjs'
 import { instantesDoSlide, MAX_AMOSTRAS, resultadoDoSlide } from '../scripts/lib/check/slide.mjs'
+
+/** Relógio pelo BEAT teórico. */
+const pelaBatida = (BEAT) => relogioDoFilme({ BEAT })
 
 describe('instantes do slide', () => {
   test('um por batida, no meio dela, e a segunda leitura 0,1 s depois', () => {
-    const r = instantesDoSlide({ duracao: 2, batida: 0.5 })
+    const r = instantesDoSlide({ duracao: 2, relogio: pelaBatida(0.5) })
     assert.deepEqual(r, [
       { t: 0.25, batida: 0, tSeguinte: 0.35 },
       { t: 0.75, batida: 1, tSeguinte: 0.85 },
@@ -15,18 +19,27 @@ describe('instantes do slide', () => {
     ])
   })
 
+  test('com o grid medido (audio/beats.json), no meio de cada batida do grid: o mesmo relógio do movimento', () => {
+    const relogio = relogioDoFilme({ BEAT: 0.5 }, [0, 0.4, 1, 1.4])
+    assert.deepEqual(instantesDoSlide({ duracao: 1.5, relogio }), [
+      { t: 0.2, batida: 0, tSeguinte: 0.3 },
+      { t: 0.7, batida: 1, tSeguinte: 0.8 },
+      { t: 1.2, batida: 2, tSeguinte: 1.3 },
+    ])
+  })
+
   test('perto do fim, a segunda leitura vem 0,1 s antes', () => {
-    const r = instantesDoSlide({ duracao: 1.8, batida: 0.6 })
+    const r = instantesDoSlide({ duracao: 1.8, relogio: pelaBatida(0.6) })
     assert.deepEqual(r.at(-1), { t: 1.5, batida: 2, tSeguinte: 1.6 })
-    const curto = instantesDoSlide({ duracao: 1.3, batida: 1 })
+    const curto = instantesDoSlide({ duracao: 1.3, relogio: pelaBatida(1) })
     assert.deepEqual(curto, [{ t: 0.5, batida: 0, tSeguinte: 0.6 }])
-    const justo = instantesDoSlide({ duracao: 0.55, batida: 1 })
+    const justo = instantesDoSlide({ duracao: 0.55, relogio: pelaBatida(1) })
     assert.deepEqual(justo, [{ t: 0.5, batida: 0, tSeguinte: 0.4 }])
   })
 
   test(`filme longo: no máximo ${48} amostras, espalhadas pelo filme inteiro`, () => {
     assert.equal(MAX_AMOSTRAS, 48)
-    const r = instantesDoSlide({ duracao: 120, batida: 0.5 })
+    const r = instantesDoSlide({ duracao: 120, relogio: pelaBatida(0.5) })
     assert.equal(r.length, 48)
     assert.equal(r[0].batida, 2)
     assert.equal(r.at(-1).batida, 237)
@@ -34,7 +47,7 @@ describe('instantes do slide', () => {
   })
 
   test('sem BEAT na timeline: amostras espalhadas como no original, sem batida', () => {
-    const r = instantesDoSlide({ duracao: 10, batida: null })
+    const r = instantesDoSlide({ duracao: 10, relogio: null })
     assert.equal(r.length, 15)
     assert.deepEqual(r[0], { t: 0.33, batida: null, tSeguinte: 0.43 })
     assert.ok(r.every((a) => a.t < 10))

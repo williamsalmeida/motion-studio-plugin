@@ -21,20 +21,23 @@ export const SEGUNDA_LEITURA_S = 0.1
 const r3 = (v) => Math.round(v * 1000) / 1000
 
 /**
- * Instantes a ler. Com a batida da timeline (BEAT), um por batida; sem ela,
- * como no original: clamp(round(1,5 × duração), 12, 36) amostras espalhadas.
- * @param {{ duracao: number, batida: number|null }} timeline
+ * Instantes a ler. Com o relógio do filme (grid medido ou BEAT), um no meio de
+ * cada batida; sem ele, como no original: clamp(round(1,5 × duração), 12, 36)
+ * amostras espalhadas.
+ * @param {{ duracao: number, relogio: import('./relogio.mjs').Relogio|null }} entrada
  * @returns {Array<{ t: number, batida: number|null, tSeguinte: number }>}
  */
-export function instantesDoSlide({ duracao, batida }) {
+export function instantesDoSlide({ duracao, relogio }) {
   const comSegunda = (t, b) => ({ t: r3(t), batida: b, tSeguinte: r3(t + SEGUNDA_LEITURA_S <= duracao ? t + SEGUNDA_LEITURA_S : Math.max(0, t - SEGUNDA_LEITURA_S)) })
-  if (!(batida > 0)) {
+  if (!relogio) {
     const n = Math.min(36, Math.max(12, Math.round(1.5 * duracao)))
     return Array.from({ length: n }, (_, i) => comSegunda(Number((((i + 0.5) * duracao) / n).toFixed(2)), null))
   }
-  const batidas = Array.from({ length: Math.round(duracao / batida) }, (_, n) => n).filter((n) => (n + 0.5) * batida < duracao)
+  const meio = (n) => relogio.segundos(n + 0.5)
+  const batidas = []
+  for (let n = 0; meio(n) < duracao; n++) batidas.push(n)
   const escolhidas = batidas.length <= MAX_AMOSTRAS ? batidas : Array.from({ length: MAX_AMOSTRAS }, (_, i) => batidas[Math.floor(((i + 0.5) * batidas.length) / MAX_AMOSTRAS)])
-  return escolhidas.map((n) => comSegunda((n + 0.5) * batida, n))
+  return escolhidas.map((n) => comSegunda(meio(n), n))
 }
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
@@ -89,7 +92,7 @@ const contarIsentos = (amostras) => {
  * @param {{ abrirNavegador?: typeof abrirNavegador, servirEstudio?: typeof servirEstudio }} [ambiente] troca o navegador e o servidor (testes)
  * @returns {Promise<import('./resultado.mjs').Resultado>}
  */
-export async function medirSlide({ estudio, id, fmt, timeline }, ambiente = {}) {
+export async function medirSlide({ estudio, id, fmt, timeline, relogio }, ambiente = {}) {
   const { abrirNavegador: abrir = abrirNavegador, servirEstudio: servir = servirEstudio } = ambiente
   const pagina = path.join('films', id, 'index.html')
   if (!fs.existsSync(path.join(estudio, pagina))) {
@@ -102,7 +105,7 @@ export async function medirSlide({ estudio, id, fmt, timeline }, ambiente = {}) 
   try {
     const servidor = await servir(estudio)
     try {
-      return await lerEAvaliar({ navegador: nav.navegador, base: servidor.base, id, fmt, timeline })
+      return await lerEAvaliar({ navegador: nav.navegador, base: servidor.base, id, fmt, timeline, relogio })
     } finally {
       await servidor.fechar()
     }
@@ -112,9 +115,8 @@ export async function medirSlide({ estudio, id, fmt, timeline }, ambiente = {}) 
 }
 
 /** Lê as amostras de um formato na página servida e aplica as regras. */
-async function lerEAvaliar({ navegador, base, id, fmt, timeline }) {
-  const BEAT = timeline.modulo.BEAT
-  const instantes = instantesDoSlide({ duracao: timeline.duracao, batida: typeof BEAT === 'number' && BEAT > 0 ? BEAT : null })
+async function lerEAvaliar({ navegador, base, id, fmt, timeline, relogio }) {
+  const instantes = instantesDoSlide({ duracao: timeline.duracao, relogio })
   const { W, H } = timeline.formatos[fmt]
   const amostras = await lerAmostras({ navegador, base, id, fmt, W, H, instantes })
   return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras) })

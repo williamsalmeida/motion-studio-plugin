@@ -15,7 +15,7 @@ const imp = (rel) => import(pathToFileURL(path.join(LIB, rel)).href)
 const E = await imp('state.mjs')
 const { BLOQUEANTES, registrarVerificacao } = await imp('verificacoes.mjs')
 const { comoInstalarFfmpeg, ffmpegDisponivel } = await imp('check/ffmpeg.mjs')
-const { caminhoDaPrevia, caminhoDoRelatorio, caminhoParaRegistro, lerTimeline, mixDoFilme, renderFinalPadrao, timelineParaRelatorio } = await imp('check/filme.mjs')
+const { caminhoDaPrevia, caminhoDoRelatorio, caminhoParaRegistro, lerRelogio, lerTimeline, mixDoFilme, renderFinalPadrao, timelineParaRelatorio } = await imp('check/filme.mjs')
 const { marcaDosFontes, sha1DoArquivo } = await imp('check/marca.mjs')
 const { MEDICOES_DO_MODO, medirArquivo, naoMedidas } = await imp('check/medir.mjs')
 const { perfilDaPeca } = await imp('check/perfil.mjs')
@@ -135,7 +135,7 @@ async function medirEntregues({ estudio, id, flags, timeline, formatos, perfil }
  * conferida depois (uma edição no meio da verificação não vale).
  * @returns {Promise<Medido[]>}
  */
-async function medirPrevias({ estudio, id, timeline, formatos, perfil }) {
+async function medirPrevias({ estudio, id, timeline, formatos, perfil, relogio }) {
   const marca = await marcaDosFontes(estudio, id)
   const temMix = fs.existsSync(path.join(estudio, mixDoFilme(id)))
   const medidos = []
@@ -146,7 +146,7 @@ async function medirPrevias({ estudio, id, timeline, formatos, perfil }) {
       continue
     }
     const previa = renderizarPrevia({ estudio, id, fmt, duracao: timeline.duracao, log: (msg) => console.error(msg) })
-    medidos.push({ fmt, arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix }), marca })
+    medidos.push({ fmt, arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix, relogio }), marca })
   }
   if ((await marcaDosFontes(estudio, id)) !== marca) {
     throw new ErroUso(`os arquivos do filme mudaram durante a verificação; quando as edições terminarem, rode de novo: motion-check ${id}`)
@@ -225,7 +225,10 @@ async function main() {
   const formatos = formatosAMedir(flags, timeline)
   // Perfil da peça (filme, banner, loop): sai das decisões de objetivo e formato.
   const { perfil, porque } = perfilDaPeca(estado)
-  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) : await medirPrevias({ estudio, id, timeline, formatos, perfil })
+  // Relógio do filme (batidas ↔ segundos): o mesmo para todas as medições.
+  const { relogio, aviso } = timeline.ok ? lerRelogio(estudio, id, timeline) : { relogio: null, aviso: null }
+  if (aviso) console.error(`motion-check: aviso: ${aviso}`)
+  const medidos = modo === 'final' ? await medirEntregues({ estudio, id, flags, timeline, formatos, perfil }) : await medirPrevias({ estudio, id, timeline, formatos, perfil, relogio })
   return registrar({ estudio, id, estado, modo, perfil, porque, timeline, medidos })
 }
 
