@@ -153,3 +153,44 @@ describe('motion-check (revisão): slide lê a página do filme', { skip: skipPa
     assert.match(producao(dir).verificacoes.revisao.formatos['16x9'].medicoes.slide.resumo, /index\.html não existe/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Filme narrado criado pelo kit: as legendas (marcadas com data-legenda) não
+// acionam as regras. A primeira legenda, "Passo 1:", seria um contador de
+// capítulo se fosse texto solto.
+
+/** audio/vo.json de mentira (sem ElevenLabs): uma palavra a cada 0,3 s. */
+function voDeTeste() {
+  const bloco = (key, show) => ({
+    key,
+    file: `vo/${key}.wav`,
+    words: show.split(' ').map((text, i) => ({ text, start: 0.05 + i * 0.3, end: 0.3 + i * 0.3 })),
+  })
+  const blocks = [
+    bloco('opening', 'Passo 1: Este é o kit do estúdio: uma forma que muda, sem corte, por mola. Troque pelo roteiro.'),
+    bloco('closing', 'Feito no estúdio de motion.'),
+  ]
+  return { blocks: blocks.map((b) => ({ ...b, audible: { start: b.words[0].start, end: b.words.at(-1).end } })) }
+}
+
+describe('motion-check (revisão): legendas de um filme narrado do kit', { skip: skipPagina, timeout: 600_000 }, () => {
+  test('as legendas são lidas, ficam isentas e não acionam nenhuma regra', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estudio-narrado-'))
+    fs.mkdirSync(path.join(dir, 'films'))
+    fs.symlinkSync(NODE_MODULES, path.join(dir, 'node_modules'))
+    const novo = run('motion-new-film', ['demo', '--titulo', 'Demo', '--narrado'], dir)
+    assert.equal(novo.status, 0, novo.stderr)
+    fs.writeFileSync(path.join(dir, 'films', 'demo', 'audio', 'vo.json'), JSON.stringify(voDeTeste()))
+    registro(dir)
+
+    const { SUBTITLES } = await import(`${path.join(dir, 'films', 'demo', 'timeline.js')}?t=${Date.now()}`)
+    assert.equal(SUBTITLES[0].text, 'Passo 1:')
+
+    const r = run('motion-check', ['demo'], dir)
+    const slide = relatorio(dir).medicoes.slide
+    assert.notEqual(slide.estado, 'nao-mediu', `${slide.resumo}\n${r.stdout}${r.stderr}`)
+    assert.ok(slide.numeros.isentos.legenda > 0, JSON.stringify(slide.numeros))
+    const legendas = new Set(SUBTITLES.map((s) => s.text))
+    assert.deepEqual(slide.numeros.achados.filter((a) => legendas.has(a.texto)), [])
+  })
+})

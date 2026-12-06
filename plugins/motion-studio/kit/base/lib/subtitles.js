@@ -28,6 +28,8 @@ export function createSubtitles(parent, subs, box, W) {
       whiteSpace: 'nowrap', boxSizing: 'border-box', display: 'none', ...font, lineHeight: '1.25',
     }, parent)
     pill.textContent = s.text
+    // Marca de legenda: o verificador de slide (motion-check) não aplica a ela as regras de rótulo e layout.
+    pill.dataset.legenda = ''
     const next = subs[i + 1]?.from ?? Infinity
     return { ...s, pill, until: Math.min(next - LEAD, s.to + HOLD) }
   })
