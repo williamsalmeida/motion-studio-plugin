@@ -134,7 +134,12 @@ export function linhasSobreTitulo(leitura, seguinte) {
   return pares
 }
 
-/** D1: título grande, parado, ancorado à esquerda, e o que o acompanha como num slide. */
+/**
+ * D1: título grande, parado, ancorado à esquerda, com o que o acompanha num
+ * slide (subtítulo, linha sobre ele, cartão ou mídia à direita, 2 linhas ou
+ * mais). Sem nada disso não aponta: o título solto numa linha é o aviso
+ * fraco do original (frase partida), deixado de fora para não gerar ruído.
+ */
 function layoutDeSlide({ leitura, seguinte }) {
   const soltos = livres(leitura)
   const maior = Math.max(0, ...soltos.map((b) => b.fs))
@@ -143,7 +148,7 @@ function layoutDeSlide({ leitura, seguinte }) {
     const { cx } = centro(b)
     return tamanho1080(b, leitura) >= TITULO_MIN_PX && b.fs >= 0.85 * maior && b.x0 >= 0.02 && b.x0 < 0.2 && b.x1 < 0.78 && b.alinhamento !== 'center' && Math.abs(cx - 0.5) > 0.06 && estavel(b, seguinte)
   })
-  return titulos.map((titulo) => {
+  return titulos.flatMap((titulo) => {
     const sub = soltos.find((c) => c !== titulo && c.fs >= 0.02 && c.fs <= 0.6 * titulo.fs && c.y0 - titulo.y1 > -0.005 && c.y0 - titulo.y1 < 0.08 && Math.abs(c.x0 - titulo.x0) < 0.03)
     const linha = sobre.find((par) => par.titulo === titulo)?.linha
     const aDireita = leitura.formas.find((f) => {
@@ -156,10 +161,7 @@ function layoutDeSlide({ leitura, seguinte }) {
       aDireita && `${aDireita.midia ? 'mídia' : 'cartão'} à direita ${aDireita.trecho}`,
       titulo.linhas >= 2 && `${titulo.linhas} linhas`,
     ].filter(Boolean)
-    const nota = evidencias.length
-      ? `título à esquerda com ${evidencias.join(', ')}`
-      : 'título à esquerda numa linha só (só passa como frase partida, por menos de ~1,2 s)'
-    return { bloco: titulo, nota }
+    return evidencias.length ? [{ bloco: titulo, nota: `título à esquerda com ${evidencias.join(', ')}` }] : []
   })
 }
 

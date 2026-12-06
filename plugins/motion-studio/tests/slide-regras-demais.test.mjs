@@ -140,16 +140,18 @@ describe('layout de slide (D1)', () => {
     assert.match(d1([titulo({ linhas: 2 })])[0].nota, /2 linhas/)
   })
 
-  test('título à esquerda sozinho, numa linha, também aponta, com a ressalva', () => {
-    assert.match(d1([titulo()])[0].nota, /numa linha só/)
+  test('título à esquerda sozinho, numa linha e sem nada ao lado, não aciona', () => {
+    assert.deepEqual(d1([titulo()]), [])
   })
 
-  test('título centrado, pequeno, menor que outro texto da tela ou em movimento não aciona', () => {
-    assert.deepEqual(d1([titulo({ alinhamento: 'center' })]), [])
-    assert.deepEqual(d1([titulo({ x: 510 })]), [])
-    assert.deepEqual(d1([titulo({ px: 48 })]), [])
-    assert.deepEqual(d1([titulo(), bloco('2x', { x: 1300, y: 300, w: 400, px: 200 })]), [])
-    assert.deepEqual(d1([titulo()], { seguinte: leitura([titulo({ x: 160 })]) }), [])
+  test('título em 2 linhas centrado, longe da esquerda, pequeno, menor que outro texto da tela ou em movimento não aciona', () => {
+    const duas = (resto = {}) => titulo({ linhas: 2, ...resto })
+    assert.equal(d1([duas()]).length, 1)
+    assert.deepEqual(d1([duas({ alinhamento: 'center' })]), [])
+    assert.deepEqual(d1([duas({ x: 510 })]), [])
+    assert.deepEqual(d1([duas({ px: 48 })]), [])
+    assert.deepEqual(d1([duas(), bloco('2x', { x: 1300, y: 300, w: 400, px: 200 })]), [])
+    assert.deepEqual(d1([duas()], { seguinte: leitura([duas({ x: 160 })]) }), [])
   })
 })
 
@@ -263,7 +265,7 @@ describe('isenções de legenda e UI do produto nas regras de rótulo e layout',
     C5: (m) => amostra([bloco('build 2f9c1', { ...meio, mono: true, ...m })]),
     C6: (m) => amostra([bloco('Acme', { x: 300, y: 1010, ...m }), bloco('Lançamento', { x: 1400, y: 1012, ...m })], { formas: [forma({ x: 0, y: 0, w: 1920, h: 90, ...m })] }),
     C7: (m) => amostra([bloco('NOVO RECURSO', { x: 300, y: 400, px: 30, ...m }), bloco('Uma forma que muda', { x: 300, y: 450, w: 1200, px: 96, ...m })]),
-    D1: (m) => amostra([bloco('Menos cliques, mais vendas', { x: 120, y: 420, w: 900, px: 96, ...m })]),
+    D1: (m) => amostra([bloco('Menos cliques, mais vendas', { x: 120, y: 420, w: 900, px: 96, linhas: 2, ...m })]),
     T1: (m) => amostra([bloco('Uma forma|', { x: 600, y: 480, w: 700, px: 96, alinhamento: 'center', ...m })]),
   }
   const marcas = {

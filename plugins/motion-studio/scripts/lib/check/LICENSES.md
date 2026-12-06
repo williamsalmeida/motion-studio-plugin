@@ -97,9 +97,11 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
 - **V1–V4 como sinais:** saudação, rótulo · valor, ponto de status e cinza
   zinc não são achados próprios, só os sinais do cartão de UI genérico (V5),
   que aparece quando o mesmo cartão (ou a página) junta dois ou mais.
-- **Severidade:** o original separa FAIL de WARN dentro de D1 (título à
-  esquerda com ou sem evidência) e de T1 (crescimento ou só cursor). Aqui
-  tudo é indicativo, e a nota do achado diz qual caso é.
+- **Severidade:** tudo é indicativo. No D1 ficou só o caso que o original
+  reprova (título à esquerda com subtítulo, linha sobre ele, cartão ou mídia
+  à direita, ou 2 linhas ou mais); o título solto numa linha só, que o
+  original só avisava, não aponta. No T1 a nota diz se o texto cresceu letra a
+  letra ou se só há cursor.
 - **Isenções:** além do `data-ui` e dos cartões do original, a legenda
   (`data-legenda`, que o kit põe nas legendas) conta como superfície e fica
   fora das regras de rótulo e layout, inclusive das formas (barras, cursor,
