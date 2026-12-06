@@ -300,7 +300,7 @@ describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada
     assert.deepEqual(producao(dir), antes)
   })
 
-  test('filme sem registro de produção, formato desconhecido ou sem --final', { skip }, () => {
+  test('filme sem registro de produção ou formato desconhecido', { skip }, () => {
     const dir = estudio()
     gerar(mp4(dir))
     const antes = producao(dir)
@@ -308,9 +308,6 @@ describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada
     const fmt = check(dir, '--fmt', '4x3')
     assert.equal(fmt.status, 2)
     assert.match(fmt.stderr, /4x3/)
-    const semModo = run('motion-check', ['demo'], dir)
-    assert.equal(semModo.status, 2)
-    assert.match(semModo.stderr, /--final/)
     assert.equal(run('motion-check', [], dir).status, 2)
     assert.deepEqual(producao(dir), antes)
   })

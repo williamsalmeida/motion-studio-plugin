@@ -1,7 +1,7 @@
 // Mede um arquivo de vídeo: decodifica uma vez (ffmpeg.mjs) e passa os números
-// às medições puras. Cada modo do motion-check diz quais medições roda; o modo
-// revisão vai somar as que só apontam (movimento, slide), e o perfil da peça
-// (banner, loop) vai ajustar o estado de vazios e final.
+// às medições puras. O modo final mede o arquivo entregue (forma estrita); o
+// modo revisão mede a prévia (forma normal) e soma os medidores de revisao.mjs.
+// O perfil da peça (banner, loop) vai ajustar o estado de vazios e final.
 import { analisarQuadros } from './luma.mjs'
 import { lerLuma, medirLoudness, sondar } from './ffmpeg.mjs'
 import { medirFinal } from './final.mjs'
@@ -9,19 +9,20 @@ import { resultado } from './resultado.mjs'
 import { medirVazios } from './vazios.mjs'
 import { medirVideo } from './video.mjs'
 
-/** Medições de cada modo, na ordem em que aparecem. */
+/** Medições do modo final, na ordem em que aparecem (as da revisão estão em revisao.mjs). */
 export const MEDICOES_DO_MODO = { final: ['video', 'vazios', 'final'] }
 
+const COMO_RESOLVER_FORA_DO_CONTRATO = 'cumpra o contrato mínimo do filme, ou mostre o filme ao usuário e registre a liberação dele.'
+
 /**
- * Todas as medições como `nao-mediu`, com o mesmo motivo (filme fora do contrato).
+ * Todas as medições como `nao-mediu`, com o mesmo motivo (por padrão, filme fora do contrato).
  * @param {string[]} nomes
  * @param {string} motivo
+ * @param {string} [comoResolver]
  * @returns {Record<string, import('./resultado.mjs').Resultado>}
  */
-export function naoMedidas(nomes, motivo) {
-  return Object.fromEntries(
-    nomes.map((n) => [n, resultado('nao-mediu', motivo, { comoResolver: 'cumpra o contrato mínimo do filme, ou mostre o filme ao usuário e registre a liberação dele.' })]),
-  )
+export function naoMedidas(nomes, motivo, comoResolver = COMO_RESOLVER_FORA_DO_CONTRATO) {
+  return Object.fromEntries(nomes.map((n) => [n, resultado('nao-mediu', motivo, { comoResolver })]))
 }
 
 /**

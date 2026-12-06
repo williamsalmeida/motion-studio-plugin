@@ -20,7 +20,7 @@
 import { ESTADOS, exigeAcao } from './check/resultado.mjs'
 import { ErroProducao } from './erros.mjs'
 
-/** Modos do motion-check. `final` mede o arquivo entregue; `revisao`, a prévia (ticket do modo revisão). */
+/** Modos do motion-check. `final` mede o arquivo entregue; `revisao`, a prévia renderizada de novo pelo próprio motion-check. */
 export const MODOS_VERIFICACAO = ['revisao', 'final']
 
 /**

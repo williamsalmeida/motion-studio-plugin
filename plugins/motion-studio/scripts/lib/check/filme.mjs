@@ -1,15 +1,19 @@
 // O que o motion-check precisa saber de um filme e onde ficam os arquivos dele.
 //
-// Contrato mínimo de um filme medível (parte da timeline): films/<id>/timeline.js
-// exporta DURATION (s), FPS e FORMATS ({ <fmt>: { W, H } }). Fora disso, as
-// medições que bloqueiam saem `nao-mediu` com o motivo. (O modo revisão soma ao
-// contrato o modo preview do render.mjs.)
+// Contrato mínimo de um filme medível:
+// - films/<id>/timeline.js exporta DURATION (s), FPS e FORMATS ({ <fmt>: { W, H } });
+// - (modo revisão) films/<id>/render.mjs tem o modo preview, que aceita
+//   --from, --to, --tag e --fmt e grava out/<id>/previews/<tag>-<fmt>.mp4.
+// Fora disso, as medições que bloqueiam saem `nao-mediu` com o motivo.
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /**
- * @typedef {{ ok: true, duracao: number, fps: number, formatos: Record<string, { W: number, H: number }> }} TimelineOk
+ * `modulo` é a timeline importada inteira, para medições que precisam de mais
+ * que o contrato mínimo (EV.cuts, BEAT, SECTIONS, SUBTITLES). Não vai para o
+ * relatório: use `timelineParaRelatorio`.
+ * @typedef {{ ok: true, duracao: number, fps: number, formatos: Record<string, { W: number, H: number }>, modulo: Record<string, unknown> }} TimelineOk
  * @typedef {{ ok: false, motivo: string }} TimelineFora
  */
 
@@ -39,8 +43,23 @@ export async function lerTimeline(estudio, id) {
   if (falta.length) return { ok: false, motivo: `${rel} não exporta ${falta.join(', ')} (contrato mínimo do motion-check)` }
   const ruins = Object.entries(t.FORMATS).filter(([, f]) => !positivo(f?.W) || !positivo(f?.H))
   if (ruins.length) return { ok: false, motivo: `${rel}: FORMATS sem W/H em ${ruins.map(([k]) => k).join(', ')}` }
-  return { ok: true, duracao: t.DURATION, fps: t.FPS, formatos: t.FORMATS }
+  return { ok: true, duracao: t.DURATION, fps: t.FPS, formatos: t.FORMATS, modulo: t }
 }
+
+/** O que o relatório guarda da timeline: o contrato mínimo, ou o motivo de estar fora dele. */
+export const timelineParaRelatorio = (t) => (t.ok ? { duracao: t.duracao, fps: t.fps, formatos: t.formatos } : { motivo: t.motivo })
+
+/** Renderer do filme, relativo ao estúdio. */
+export const renderDoFilme = (id) => path.join('films', id, 'render.mjs')
+
+/** Etiqueta da prévia que o modo revisão renderiza (`--tag`). */
+export const TAG_DA_PREVIA = 'check'
+
+/** Prévia do modo revisão de um formato, relativa ao estúdio (o que o modo preview do render.mjs escreve). */
+export const caminhoDaPrevia = (id, fmt) => path.join('out', id, 'previews', `${TAG_DA_PREVIA}-${fmt}.mp4`)
+
+/** Mix do filme: com ele, a prévia precisa ter áudio. */
+export const mixDoFilme = (id) => path.join('films', id, 'audio', 'mix.wav')
 
 /** Render final padrão de um formato, relativo ao estúdio (o que o render.mjs do kit escreve). */
 export const renderFinalPadrao = (id, fmt) => path.join('out', id, `${id}-${fmt}.mp4`)

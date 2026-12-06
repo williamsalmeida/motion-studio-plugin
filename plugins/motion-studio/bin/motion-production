@@ -11,7 +11,7 @@ const E = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { pedidoDeChave, temChaveElevenLabs } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
 const { liberar, linhasDasVerificacoes } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
 const { lerTimeline, renderFinalPadrao } = await import(pathToFileURL(path.join(LIB, 'check', 'filme.mjs')).href)
-const { marcaDoArquivo } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
+const { marcaDoArquivo, marcaDosFontes } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
 
 const AJUDA = `motion-production <comando> [...]
 
@@ -20,6 +20,7 @@ const AJUDA = `motion-production <comando> [...]
   novo <id> [--titulo "..."] [--narrado]    cria films/<id>/production.json
   decidir <id> <chave> <valor> [--dono usuario|agente|delegado] [--porque "..."] [--fase <fase>]
   aprovar <id> <fase> --nota "<palavras do usuário>"
+                                            animatic exige motion-check <id> sem falha nos fontes atuais
   concluir <id> render|entrega [--nota "..."]   render exige motion-check <id> --final sem falha
   liberar <id> --modo revisao|final --medicao video|vazios|final --nota "<palavras do usuário>" [--formato <fmt>]
                                             alarme falso: vale só para a versão verificada; --formato
@@ -105,6 +106,18 @@ async function marcasDoRender(estudio, estado) {
   return marcas
 }
 
+/**
+ * Marca atual dos fontes do filme em cada formato, para o bloqueio de
+ * `aprovar animatic`: a mesma em todos (o sha1 de films/<id>/ e assets/<id>/).
+ * Sem timeline legível, os formatos são os já verificados na revisão.
+ */
+async function marcasDosFontes(estudio, estado) {
+  const timeline = await lerTimeline(estudio, estado.filme)
+  const formatos = timeline.ok ? Object.keys(timeline.formatos) : Object.keys(estado.verificacoes?.revisao?.formatos ?? {})
+  const marca = await marcaDosFontes(estudio, estado.filme)
+  return Object.fromEntries(formatos.map((fmt) => [fmt, marca]))
+}
+
 async function main() {
   const { pos, flags } = parse(process.argv.slice(2))
   const [cmd, ...args] = pos
@@ -174,7 +187,8 @@ async function main() {
     }
     case 'aprovar': {
       const fase = precisa(args[1], 'fase')
-      return grava(E.aprovar(estado, { fase, nota: flags.nota, em }), `aprovado ${fase}`)
+      const marcasAtuais = fase === 'animatic' ? await marcasDosFontes(estudio, estado) : undefined
+      return grava(E.aprovar(estado, { fase, nota: flags.nota, em, marcasAtuais }), `aprovado ${fase}`)
     }
     case 'concluir': {
       const fase = precisa(args[1], 'render|entrega')
