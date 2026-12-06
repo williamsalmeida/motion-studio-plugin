@@ -124,6 +124,7 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
 | `emenda.mjs` (e `lerEmenda` em `ffmpeg.mjs`) | `skills/cinetic/kit/scripts/frames.mjs`, `loopSeam()` e a regra que reprova o loop no `check`: último quadro contra o primeiro e contra o penúltimo, em RGB com o lado maior de 192 px, células de 8×8 px |
 | `movimento.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `measureMotion()` e seus auxiliares (`motionQuantile`, `motionGroups`, `motionPosition`): ruído e limiar de célula em movimento, cortes declarados e detectados, saltos, paradas secas, arrancadas do repouso, degraus e trechos parados |
 | `movimento-ffmpeg.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `motionFrames()`: luma de 160 px de largura com `scale=…:flags=area,format=gray` por pipe, diferença média por célula da grade 8×8 |
+| `agents/frame-reviewer.md` (fora deste diretório, na raiz do plugin) | `skills/cinetic/references/taste.md`, seção 4 (a rubrica de 20 pontos, a regra do bug, a evidência certa para cortes e emendas, a regra de término 17–20 / 13–16 / ≤ 12) e seção 5 (a lista de bugs bloqueantes) |
 
 ### Notas de mudança
 
@@ -166,3 +167,36 @@ Mudanças em relação ao `frames.mjs` original, feitas para o estúdio.
   `falha`. Cada achado traz o tipo, os quadros, os segundos, as batidas, a
   posição na grade e o corte mais próximo; o relatório JSON por formato e o
   registro no `production.json` são do estúdio.
+
+#### Rubrica de 20 pontos (`references/taste.md`)
+
+Mudanças em relação à rubrica original, feitas para o revisor independente
+do estúdio (`agents/frame-reviewer.md`):
+
+- **Tradução:** texto em pt-BR, reescrito; os 20 pontos, a ordem e o valor de
+  0 ou 1 por ponto são os do original.
+- **Tamanhos de texto:** os do estúdio no lugar dos do original. Todo texto que
+  se lê tem 56 px ou mais num quadro de 1080 p, medido no lado curto (o
+  original pede 64 px nas frases, 40 px nos rótulos e 30 px na UI); a legenda
+  da narração tem 40 px. As palavras-chave do espetáculo seguem com 120 px.
+- **Marca e cores:** vêm do briefing. Saiu a regra do original para marca
+  inventada (sem roxo, verde, degradê padrão, creme com destaque quente ou
+  neon sobre preto).
+- **Roteiro:** o `SCRIPT.md` aprovado ocupa o lugar do `BEATS.md`.
+- **Evidência de movimento:** os pontos de movimento usam os achados da
+  medição `movimento` e tiras da prévia do `motion-check`, no lugar das tiras
+  e do `frames.mjs motion` do original. O revisor classifica cada achado das
+  medições como real ou alarme falso.
+- **Fase de estilo:** os pontos de movimento (13, 14, 15, 16 e 18) ficam "não
+  se aplica", e a nota é escalada para 20 pelos pontos que se aplicam.
+- **Proibições do estúdio** somadas aos pontos: título centralizado sobre
+  degradê, entrada só por fade, rótulo de canto, moldura, brilho em UI,
+  explosão de partículas e palavra sozinha na tela. O ponto 16 também cobra
+  som para cada evento da timeline.
+- **Bug bloqueante:** o teto de 14 é o do original; a lista junta os casos dele
+  (texto ou dígito cortado, sobreposição, laje vazia, salto de um quadro, cena
+  anterior sobrando).
+- **O que saiu:** as quatro perguntas antes do final, o ciclo de polimento com
+  a tabela de correções e a lista de esforço, as imagens de emenda
+  (`frames.mjs joins`), a contagem de cortes secos e emendas e os quadros em
+  movimento em cada corte. A batida média ficou no ponto 16.
