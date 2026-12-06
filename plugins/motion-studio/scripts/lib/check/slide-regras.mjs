@@ -119,6 +119,34 @@ export function linhasSobreTitulo(leitura, seguinte) {
   return pares
 }
 
+/** D1: título grande, parado, ancorado à esquerda, e o que o acompanha como num slide. */
+function layoutDeSlide({ leitura, seguinte }) {
+  const soltos = livres(leitura)
+  const maior = Math.max(0, ...soltos.map((b) => b.fs))
+  const sobre = linhasSobreTitulo(leitura, seguinte)
+  const titulos = soltos.filter((b) => {
+    const { cx } = centro(b)
+    return tamanho1080(b, leitura) >= TITULO_MIN_PX && b.fs >= 0.85 * maior && b.x0 >= 0.02 && b.x0 < 0.2 && b.x1 < 0.78 && b.alinhamento !== 'center' && Math.abs(cx - 0.5) > 0.06 && estavel(b, seguinte)
+  })
+  return titulos.map((titulo) => {
+    const evidencias = []
+    const sub = soltos.find((c) => c !== titulo && c.fs >= 0.02 && c.fs <= 0.6 * titulo.fs && c.y0 - titulo.y1 > -0.005 && c.y0 - titulo.y1 < 0.08 && Math.abs(c.x0 - titulo.x0) < 0.03)
+    if (sub) evidencias.push(`subtítulo "${sub.texto.slice(0, 30)}"`)
+    const linha = sobre.find((par) => par.titulo === titulo)?.linha
+    if (linha) evidencias.push(`linha sobre o título "${linha.texto.slice(0, 30)}"`)
+    const aDireita = leitura.formas.find((f) => {
+      const area = (f.x1 - f.x0) * (f.y1 - f.y0)
+      return (f.midia || f.propriaSuperficie) && f.marca !== 'legenda' && area >= 0.04 && area <= 0.7 && centro(f).cx > 0.5 && f.x0 > titulo.x1 - 0.05 && f.y1 > titulo.y0 && f.y0 < titulo.y1 + 0.2
+    })
+    if (aDireita) evidencias.push(`${aDireita.midia ? 'mídia' : 'cartão'} à direita ${aDireita.trecho}`)
+    if (titulo.linhas >= 2) evidencias.push(`${titulo.linhas} linhas`)
+    const nota = evidencias.length
+      ? `título à esquerda com ${evidencias.join(', ')}`
+      : 'título à esquerda numa linha só (só passa como frase partida, por menos de ~1,2 s)'
+    return { bloco: titulo, nota }
+  })
+}
+
 /** C6, faixas e fios: forma larga no alto ou embaixo. */
 function barrasDeBorda(leitura) {
   return leitura.formas.filter(formaLivre).flatMap((forma) => {
@@ -233,6 +261,13 @@ export const REGRAS_DO_SLIDE = [
         caixa: { x0: Math.min(linha.x0, titulo.x0), y0: linha.y0, x1: Math.max(linha.x1, titulo.x1), y1: titulo.y1 },
         nota: `sobre o título "${titulo.texto}"`,
       })),
+  },
+  {
+    // D1: layout de slide (título ancorado à esquerda, com subtítulo, linha
+    // sobre ele, cartão ou mídia à direita, ou em várias linhas).
+    id: 'D1',
+    nome: 'layout de slide',
+    avaliar: layoutDeSlide,
   },
 ]
 

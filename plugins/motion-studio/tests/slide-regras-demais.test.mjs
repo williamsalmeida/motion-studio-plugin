@@ -121,3 +121,34 @@ describe('linha pequena sobre título (C7)', () => {
     assert.deepEqual(da('C7', avaliarSlide([amostra([kicker(), titulo()], { seguinte })])), [])
   })
 })
+
+describe('layout de slide (D1)', () => {
+  const titulo = (resto = {}) => bloco('Menos cliques, mais vendas', { x: 120, y: 420, w: 900, px: 96, ...resto })
+  const d1 = (blocos, opcoes) => avaliarSlide([amostra(blocos, opcoes)]).filter((a) => a.regra === 'D1')
+
+  test('título à esquerda com cartão à direita aciona, com a evidência na nota', () => {
+    const cartao = forma({ x: 1150, y: 300, w: 650, h: 480, propriaSuperficie: true, raioPct: 4 })
+    const achados = d1([titulo()], { formas: [cartao] })
+    assert.deepEqual(da('D1', achados), ['D1 Menos cliques, mais vendas'])
+    assert.match(achados[0].nota, /título à esquerda com .*à direita/)
+    assert.equal(achados[0].posicao, 'no meio à esquerda')
+  })
+
+  test('subtítulo, linha sobre o título ou duas linhas também são evidência', () => {
+    assert.match(d1([titulo(), bloco('Checkout em um passo.', { x: 120, y: 550, w: 600, px: 40 })])[0].nota, /subtítulo "Checkout em um passo\."/)
+    assert.match(d1([bloco('NOVO', { x: 120, y: 370, px: 30 }), titulo()])[0].nota, /linha sobre o título "NOVO"/)
+    assert.match(d1([titulo({ linhas: 2 })])[0].nota, /2 linhas/)
+  })
+
+  test('título à esquerda sozinho, numa linha, também aponta, com a ressalva', () => {
+    assert.match(d1([titulo()])[0].nota, /numa linha só/)
+  })
+
+  test('título centrado, pequeno, menor que outro texto da tela ou em movimento não aciona', () => {
+    assert.deepEqual(d1([titulo({ alinhamento: 'center' })]), [])
+    assert.deepEqual(d1([titulo({ x: 510 })]), [])
+    assert.deepEqual(d1([titulo({ px: 48 })]), [])
+    assert.deepEqual(d1([titulo(), bloco('2x', { x: 1300, y: 300, w: 400, px: 200 })]), [])
+    assert.deepEqual(d1([titulo()], { seguinte: leitura([titulo({ x: 160 })]) }), [])
+  })
+})
