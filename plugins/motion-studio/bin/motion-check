@@ -29,7 +29,8 @@ motion-check <id> --final [--fmt 16x9[,9x16]|all] [--arquivo <caminho>] [--mudo]
 
   (revisão, padrão)  exige o estilo aprovado. Renderiza uma prévia nova do filme inteiro
                      em cada formato (node films/<id>/render.mjs preview ... --tag check)
-                     e mede vídeo, vazios e final nela. A marca é o sha1 dos fontes do
+                     e mede vídeo, vazios e final nela (bloqueiam) e movimento (só aponta:
+                     saltos, paradas secas, degraus, trechos parados). A marca é o sha1 dos fontes do
                      filme: editar qualquer arquivo dele (fora Markdown e production.json)
                      pede verificar de novo antes de aprovar o animatic
                      slide (só aponta): lê a página do filme no Chromium do Playwright do

@@ -113,12 +113,14 @@ describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
     const f = v.formatos['16x9']
     assert.equal(f.marca, await marcaDosFontes(dir, 'demo'))
     assert.equal(f.arquivo, 'out/demo/previews/check-16x9.mp4')
-    assert.deepEqual(Object.keys(f.medicoes).sort(), ['final', 'slide', 'vazios', 'video'])
-    assert.ok(['video', 'vazios', 'final'].map((n) => f.medicoes[n]).every((m) => ['ok', 'aviso'].includes(m.estado)), JSON.stringify(f.medicoes))
+    assert.deepEqual(Object.keys(f.medicoes).sort(), ['final', 'movimento', 'slide', 'vazios', 'video'])
+    assert.ok(['video', 'vazios', 'final', 'movimento'].map((n) => f.medicoes[n]).every((m) => ['ok', 'aviso'].includes(m.estado)), JSON.stringify(f.medicoes))
     assert.equal(f.relatorio, 'out/demo/check/revisao-16x9.json')
     const rel = JSON.parse(fs.readFileSync(path.join(dir, f.relatorio), 'utf8'))
     assert.equal(rel.modo, 'revisao')
     assert.equal(rel.marca, f.marca)
+    assert.ok(Array.isArray(rel.medicoes.movimento.numeros.achados))
+    assert.match(r.stdout, /movimento\s+(ok|aviso)/)
 
     const a = aprovarAnimatic(dir)
     assert.equal(a.status, 0, a.stderr)
@@ -163,6 +165,25 @@ describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
     const l = run('motion-production', ['liberar', 'demo', '--modo', 'revisao', '--medicao', 'vazios', '--nota', NOTA], dir)
     assert.equal(l.status, 0, l.stderr)
     assert.equal(aprovarAnimatic(dir).status, 0)
+  })
+
+  test('movimento só aponta: entra no registro e no relatório, com os cortes de EV.cuts em quadros e batidas, e não bloqueia', () => {
+    // Cortes secos em 1 s (declarado: batida 2 a 0,5 s) e em 2 s (só detectado).
+    const timeline = `${TIMELINE()}export const BEAT = 0.5\nexport const EV = { cuts: [2] }\n`
+    const dir = estudio({ timeline, render: renderFalso({ grafo: PRETO_NO_MEIO }) })
+    const r = check(dir)
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stdout, /BLOQUEIA: 16x9 vazios\./)
+    assert.doesNotMatch(r.stdout, /--medicao movimento/)
+    const f = producao(dir).verificacoes.revisao.formatos['16x9']
+    assert.ok(['ok', 'aviso'].includes(f.medicoes.movimento.estado), JSON.stringify(f.medicoes.movimento))
+    const { numeros } = JSON.parse(fs.readFileSync(path.join(dir, f.relatorio), 'utf8')).medicoes.movimento
+    const corte = (q) => numeros.cortes.find((c) => Math.abs(c.quadro - q) <= 2)
+    assert.equal(corte(30)?.declarado, true, JSON.stringify(numeros.cortes))
+    assert.equal(corte(30).batida.toFixed(1), '2.0', JSON.stringify(numeros.cortes))
+    assert.equal(corte(60)?.declarado, false, JSON.stringify(numeros.cortes))
+    // Os cortes não viram salto.
+    assert.deepEqual(numeros.achados.filter((a) => a.tipo === 'salto'), [])
   })
 
   test('mede todos os formatos da timeline; com um só verificado, o animatic recusa nomeando o outro', () => {

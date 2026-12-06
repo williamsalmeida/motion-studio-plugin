@@ -12,6 +12,7 @@
 // - Só video, vazios e final bloqueiam (verificacoes.mjs, BLOQUEANTES); as
 //   medições novas só apontam, e o `nao-mediu` delas não bloqueia.
 import { medirArquivo, naoMedidas } from './medir.mjs'
+import { medirMovimentoDaPrevia } from './movimento-ffmpeg.mjs'
 import { resultado } from './resultado.mjs'
 import { medirSlide } from './slide.mjs'
 
@@ -40,6 +41,12 @@ export const MEDIDORES_DA_REVISAO = [
     precisaDaPrevia: true,
     medir: async (ctx) =>
       (await medirArquivo({ arquivo: ctx.previa.arquivo, estrito: false, perfil: ctx.perfil, esperado: { duracao: ctx.timeline.duracao, audio: ctx.temMix } })).medicoes,
+  },
+  {
+    // Só aponta (ok ou aviso): saltos, paradas secas, arrancadas, degraus e trechos parados.
+    nomes: ['movimento'],
+    precisaDaPrevia: true,
+    medir: async (ctx) => ({ movimento: await medirMovimentoDaPrevia(ctx) }),
   },
   {
     // Só aponta. Lê a página do filme no navegador, não a prévia.

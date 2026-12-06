@@ -122,8 +122,14 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
 | Arquivo daqui | Origem no cinetic |
 |---|---|
 | `emenda.mjs` (e `lerEmenda` em `ffmpeg.mjs`) | `skills/cinetic/kit/scripts/frames.mjs`, `loopSeam()` e a regra que reprova o loop no `check`: último quadro contra o primeiro e contra o penúltimo, em RGB com o lado maior de 192 px, células de 8×8 px |
+| `movimento.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `measureMotion()` e seus auxiliares (`motionQuantile`, `motionGroups`, `motionPosition`): ruído e limiar de célula em movimento, cortes declarados e detectados, saltos, paradas secas, arrancadas do repouso, degraus e trechos parados |
+| `movimento-ffmpeg.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `motionFrames()`: luma de 160 px de largura com `scale=…:flags=area,format=gray` por pipe, diferença média por célula da grade 8×8 |
 
 ### Notas de mudança
+
+Mudanças em relação ao `frames.mjs` original, feitas para o estúdio.
+
+#### Emenda do loop (`loopSeam`)
 
 - **Limiares:** os do original. A emenda falha quando a média passa de
   max(1,2 %, 2 · passo + 0,4 %) ou a pior célula passa de
@@ -134,3 +140,29 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
   (`-fps_mode passthrough`), guarda o primeiro e os dois últimos quadros.
 - **Saída:** no perfil `loop` do estúdio, a emenda ocupa o lugar da medição
   `final` (bloqueia), com o estado, o resumo em pt-BR e como resolver.
+
+#### Movimento (`measureMotion`, `motionFrames`)
+
+- **Reescrita:** código novo em Node, separado em funções puras sobre os
+  quadros (`movimento.mjs`) e I/O (`movimento-ffmpeg.mjs`); nomes, padrões e
+  mensagens em pt-BR. Mantidos os limiares do original: ruído no quantil 0,2,
+  célula em movimento em `max(0,35, min(3, 4·ruído + 0,2))`, grupos de 2+
+  células, as janelas de 3, 4–6 e 10 quadros, trecho parado acima de 8
+  quadros e o 1,5 s final fora dos trechos parados.
+- **Taxa:** o vídeo é normalizado a 30 fps (`fps=30` antes do `scale`) e o
+  instante de cada quadro é `quadro / 30`. O original lê na taxa e nos
+  timestamps do arquivo; os limiares em quadros dele são pensados a 30 fps.
+- **Cortes declarados:** vêm de `EV.cuts` da timeline (em batidas),
+  convertidos em segundos pelo grid de `audio/beats.json` (ou pelo `BEAT`) e
+  em quadros da prévia (`relogio.mjs`, código do estúdio). A supressão em
+  volta de um corte declarado é a do original, mas a lista de cortes traz um
+  só por declarado (o original listava cada quadro com mudança a até 2
+  quadros dele).
+- **O que saiu:** as caudas de movimento (`tails`, `medianTail`), as manchas
+  pretas transitórias (`unpaintedRegions`), as estatísticas por ladrilho
+  16×16, o trecho (`--range`) com contexto e a linha de resumo em inglês. A
+  medição de vazios do estúdio (`vazios.mjs`) cobre os quadros chapados.
+- **Saída:** a medição só aponta: `aviso` com os achados ou `ok`, nunca
+  `falha`. Cada achado traz o tipo, os quadros, os segundos, as batidas, a
+  posição na grade e o corte mais próximo; o relatório JSON por formato e o
+  registro no `production.json` são do estúdio.
