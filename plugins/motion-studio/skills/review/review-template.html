@@ -81,16 +81,57 @@
   </table>
 
   <h2>5 · Ciclo de qualidade</h2>
+  <p class="lead">Rubrica de 20 pontos do revisor independente: <span class="nota">{{PONTOS}}/20</span>. {{PODE_MOSTRAR_OU_O_QUE_FALTA}}</p>
+  <!-- Nota: 17–20 mostra; 13–16 corrige os pontos que falharam; 12 ou menos reestrutura.
+       Bug bloqueante aberto limita a 14. Na fase de estilo, 13, 14, 15, 16 e 18 ficam n/a
+       e a nota é escalada para 20 (pontos × 20 / itens que se aplicam). -->
   <table>
-    <tr><th>Eixo</th><th>Nota</th><th>O que sustenta a nota</th></tr>
-    <tr><td>Gancho nos 2 primeiros segundos</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Legibilidade no celular</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Qualidade do movimento</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Variedade</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Fidelidade à marca</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Sincronia do som</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><th>#</th><th>Ponto</th><th>0 ou 1</th><th>Evidência</th></tr>
+    <tr><td>1</td><td>Um sujeito focal</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>2</td><td>Uma coisa, desenhada</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>3</td><td>Cortes limpos</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>4</td><td>Legível ou ausente</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>5</td><td>Fundos limpos</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>6</td><td>Luz e material</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>7</td><td>Cor</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>8</td><td>Ofício de UI</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>9</td><td>Marcas</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>10</td><td>Tipo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>11</td><td>Uma história, um mundo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>12</td><td>Primeiro quadro com ideia</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>13</td><td>Emendas</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>14</td><td>Suave e sempre em movimento</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>15</td><td>Movimentos fortes e variados</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>16</td><td>Ritmo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>17</td><td>Variedade de composição</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>18</td><td>A câmera vai ao evento</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>19</td><td>O resultado e o espetáculo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>20</td><td>Final que serve ao formato</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
   </table>
-  <p class="muted">Testes de ritmo: {{OK}} · verify: {{OK}} · revisor independente: {{RESUMO}}</p>
+  <p class="muted">Bugs bloqueantes: {{NENHUM_OU_LISTA_COM_INSTANTE}} · testes de ritmo: {{OK}} · verify: {{OK}}</p>
+
+  <h3>Medições (motion-check)</h3>
+  <!-- Uma tabela por formato, de out/<id>/check/revisao-<fmt>.json (ou final-<fmt>.json no render). -->
+  <p class="muted">{{FORMATO}} · perfil {{PERFIL}} · {{EM}} · relatório <code>{{CAMINHO_DO_RELATORIO}}</code></p>
+  <table>
+    <tr><th>Medição</th><th>Estado</th><th>Resumo e números</th></tr>
+    <tr><td>video</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}}</td></tr>
+    <tr><td>vazios</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}}</td></tr>
+    <tr><td>final</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}} · parado {{S}} s no fim</td></tr>
+    <tr><td>movimento</td><td class="nota">{{ESTADO}}</td><td>{{N}} achados · fração parada {{X}} %</td></tr>
+    <tr><td>slide</td><td class="nota">{{ESTADO}}</td><td>{{N}} achados em {{AMOSTRAS}} amostras</td></tr>
+  </table>
+
+  <h3>Achados: real ou alarme falso</h3>
+  <!-- Um por linha, com a classificação do revisor. Achado real vira correção ou pergunta. -->
+  <table>
+    <tr><th>Achado</th><th>Instante</th><th>Real ou alarme falso</th><th>O que o quadro mostra</th></tr>
+    <tr><td>{{MOVIMENTO_OU_SLIDE}}: {{TIPO_OU_REGRA}}</td><td>{{T}} s (b{{N}})</td><td>{{REAL_OU_ALARME_FALSO}}</td><td>{{EVIDENCIA}}</td></tr>
+  </table>
+
+  <h3>Liberações desta rodada</h3>
+  <!-- De motion-production status <id>. Sem liberação, escreva "nenhuma". -->
+  <ul><li><b>{{MODO}} · {{FORMATO}} · {{MEDICAO}}:</b> "{{PALAVRAS_DO_USUARIO}}" ({{EM}})</li></ul>
 
   <h2>Rodadas anteriores</h2>
   <ul><li><a href="r{{N-1}}/">Rodada {{N-1}}</a>: {{RESUMO}}</li></ul>

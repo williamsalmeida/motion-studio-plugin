@@ -12,22 +12,44 @@ estilo, animatic e render.
 
 1. Rode `node --test films/<id>/tests/*.test.mjs` e
    `node films/<id>/render.mjs verify`. Os dois precisam passar.
-2. Rode `node films/<id>/render.mjs sheet --tag vN` e **olhe** a folha
+2. A partir do animatic, rode `motion-check <id>`. Ele renderiza uma prévia
+   de cada formato e mede: `video`, `vazios` e `final` bloqueiam;
+   `movimento` e `slide` só apontam. O relatório de cada formato fica em
+   `out/<id>/check/revisao-<fmt>.json`.
+   - Bloqueante em falha: corrija e rode de novo.
+   - Bloqueante que parece alarme falso: mostre ao usuário. Só com o ok dele,
+     rode `motion-production liberar <id> --modo revisao --medicao <medicao> --nota "<palavras dele>"`
+     (com `--formato <fmt>` quando o filme tem mais de um). Nunca libere por
+     conta própria.
+   - No estilo, o `motion-check` não roda (sai 2: ainda não há prévia).
+3. Rode `node films/<id>/render.mjs sheet --tag vN` e **olhe** a folha
    (Read na imagem).
-3. Peça uma segunda leitura ao agente `motion-studio:frame-reviewer`. Ele
-   não viu você construir. Passe o id, o caminho da folha e a fase.
-4. Dê nota de 1 a 10 em seis eixos: gancho nos 2 primeiros segundos,
-   legibilidade no celular, qualidade do movimento, variedade, fidelidade à
-   marca e sincronia do som.
-5. Corrija os 3 piores problemas e volte ao passo 1. O ciclo termina quando
-   todos os eixos chegam a 8 ou mais.
+4. Peça a rubrica ao agente `motion-studio:frame-reviewer`. Ele não viu
+   você construir. Passe o id, a fase, o caminho da folha (no estilo, dos
+   quadros A/B) e os relatórios do passo 2. Ele devolve os 20 pontos com
+   evidência, classifica cada achado de `movimento` e `slide` como real
+   ou alarme falso e aponta os bugs bloqueantes.
+5. Decida pela nota (de 20):
+   - **17–20:** pode mostrar, se não houver bug bloqueante;
+   - **13–16:** corrija os pontos que falharam e volte ao passo 1;
+   - **12 ou menos:** reestruture (história, composição, cenas) antes de
+     mexer em movimento, e volte ao passo 1.
+
+   Um bug bloqueante (texto cortado, sobreposição, salto de um quadro, cena
+   anterior sobrando) limita a nota a 14. Corrija-o sempre, qualquer que seja
+   a nota.
 6. Nos cortes, gere stills a ±0,1 s de cada corte
    (`render.mjs stills --at ...`). Nenhum quadro pode sair vazio ou com
    sobreposição.
 7. Em movimento: `render.mjs preview --from A --to B` nos trechos com cursor,
    morph e whip. Quadro parado não prova o tempo.
 
-Registre as notas finais na página de revisão. Elas são a prova do ciclo.
+Passar no `motion-check` é necessário, não suficiente. Pixels não veem uma
+pausa sem nada para ler, o mesmo layout três batidas seguidas ou um filme sem
+história. A rubrica continua obrigatória.
+
+Registre a pontuação e as medições na página de revisão. Elas são a prova do
+ciclo.
 
 ## Página de revisão
 
@@ -40,24 +62,34 @@ Registre as notas finais na página de revisão. Elas são a prova do ciclo.
    (`motion-production status <id>`) e as perguntas numeradas.
 4. As decisões vêm de `motion-production relatorio <id>`. Rodadas anteriores
    ficam no fim, com links.
-5. Abra a página para o usuário com `open out/<id>/review/index.html`.
+5. A seção **Ciclo de qualidade** traz os 20 pontos do revisor com a
+   evidência, a nota e o teto por bug. Abaixo, as medições de cada formato:
+   o estado e o resumo de cada uma, os números (tempo parado no fim, fração
+   parada, quantidade de achados), cada achado de `movimento` e `slide` com
+   a classificação do revisor e as liberações da rodada
+   (`motion-production status <id>`).
+6. Abra a página para o usuário com `open out/<id>/review/index.html`.
 
 ## Render final (depois de `aprovar <id> animatic`)
 
 1. Se existe um render anterior, mova-o para `out/<id>/archive/` com um nome
    descritivo.
 2. Rode `node films/<id>/render.mjs video --workers 6`.
-3. Confira o arquivo:
-   - `ffprobe`: tamanho, 60 fps, `yuv420p`, `color_space`,
-     `color_primaries` e `color_transfer` em `bt709`, e duração igual a
-     `DURATION`;
-   - `ffmpeg -af ebur128=peak=true`: -14 ± 0,5 LUFS e pico de no máximo
-     -1,5 dBTP;
-   - emendas dos segmentos dos workers: o quadro do MP4 na fronteira de cada
-     segmento bate com o still do mesmo t. Meça com PSNR: o quadro certo dá
-     em torno de 40 dB; o vizinho cai bem abaixo onde há movimento;
-   - um storyboard de 1 quadro por segundo, olhado de verdade.
-4. Rode `motion-production concluir <id> render --nota "<arquivo, duração, LUFS>"`.
+3. Rode `motion-check <id> --final`. Ele mede o arquivo entregue de cada
+   formato na forma estrita: duração, tamanho, taxa de quadros, `yuv420p`,
+   BT.709, áudio e −14 LUFS, mais `vazios` e `final`. O relatório fica em
+   `out/<id>/check/final-<fmt>.json`.
+   - Entrega fora do padrão (o GIF de um banner): `motion-check <id> --final --fmt <fmt> --arquivo <caminho>`.
+   - Filme sem áudio de propósito: `motion-check <id> --final --mudo`.
+   - Falha: corrija e renderize de novo. Alarme falso só se libera com o ok do
+     usuário: `motion-production liberar <id> --modo final --medicao <medicao> --nota "<palavras dele>"`.
+4. O `motion-check` não confere as emendas dos segmentos dos workers. O
+   quadro do MP4 na fronteira de cada segmento precisa bater com o still do
+   mesmo t. Meça com PSNR: o quadro certo dá em torno de 40 dB; o vizinho cai
+   bem abaixo onde há movimento.
+5. Olhe de verdade um storyboard de 1 quadro por segundo.
+6. Rode `motion-production concluir <id> render --nota "<arquivo, duração, LUFS>"`.
+   Ele recusa enquanto o modo final tiver falha sem liberação.
 
 Se algo falhar, use `superpowers:systematic-debugging`. Um verify que
 diverge numa região só costuma ser estado vazando. Veja
