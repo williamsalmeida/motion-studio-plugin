@@ -63,3 +63,28 @@ Mudanças em relação ao `look.py` original, feitas para o estúdio:
   JSON por formato e o registro no `production.json` são do estúdio. Saíram a
   folha de contato, a detecção de cortes, os quadros antes do corte e a
   auditoria de áudio do original.
+
+## cinetic (MIT)
+
+- Projeto: cinetic, <https://github.com/Leonxlnx/cinetic>, commit
+  `95252313ff821e8c450455e13bdf013acb557369`.
+- Licença: MIT, `Copyright (c) 2026 Leonxlnx`. Texto completo em
+  [`LICENSE-cinetic`](LICENSE-cinetic).
+
+### O que veio de onde
+
+| Arquivo daqui | Origem no cinetic |
+|---|---|
+| `emenda.mjs` (e `lerEmenda` em `ffmpeg.mjs`) | `skills/cinetic/kit/scripts/frames.mjs`, `loopSeam()` e a regra que reprova o loop no `check`: último quadro contra o primeiro e contra o penúltimo, em RGB com o lado maior de 192 px, células de 8×8 px |
+
+### Notas de mudança
+
+- **Limiares:** os do original. A emenda falha quando a média passa de
+  max(1,2 %, 2 · passo + 0,4 %) ou a pior célula passa de
+  max(10 %, 2 · passo + 3 %), sendo o passo a diferença entre o penúltimo e o
+  último quadro do próprio filme.
+- **Leitura:** o original lê o primeiro quadro e o último segundo (`-sseof -1`)
+  em duas chamadas; aqui uma leitura só do arquivo inteiro, na taxa dele
+  (`-fps_mode passthrough`), guarda o primeiro e os dois últimos quadros.
+- **Saída:** no perfil `loop` do estúdio, a emenda ocupa o lugar da medição
+  `final` (bloqueia), com o estado, o resumo em pt-BR e como resolver.
