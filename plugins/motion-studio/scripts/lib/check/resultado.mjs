@@ -1,8 +1,8 @@
 // O resultado de uma medição do motion-check e a formatação dos números.
 
 /**
- * Estados de um resultado. Só `falha` e `nao-mediu` exigem ação (corrigir ou,
- * a partir do ticket de liberação, a liberação do usuário).
+ * Estados de um resultado. Só `falha` e `nao-mediu` exigem ação: corrigir ou
+ * a liberação do usuário (`motion-production liberar`).
  */
 export const ESTADOS = ['ok', 'falha', 'aviso', 'nao-se-aplica', 'nao-mediu']
 

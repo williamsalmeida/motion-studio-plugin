@@ -7,7 +7,7 @@ import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
 import { ErroProducao } from './erros.mjs'
-import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao } from './verificacoes.mjs'
+import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao, validarLiberacoes } from './verificacoes.mjs'
 
 export { ErroProducao }
 
@@ -24,8 +24,9 @@ export const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/
  *   rodadas: Array<{ n: number, fase: string, pedidos: string[], em: string }>,
  *   marcos: Record<string, { em: string, nota?: string }>,
  *   verificacoes?: import('./verificacoes.mjs').Verificacoes,
+ *   liberacoes?: import('./verificacoes.mjs').Liberacao[],
  * }} Producao
- * `verificacoes` é opcional: registros antigos sem ele continuam válidos.
+ * `verificacoes` e `liberacoes` são opcionais: registros antigos sem eles continuam válidos.
  */
 
 /** Sobe a partir de `inicio` até achar a raiz do estúdio (a pasta que tem films/). */
@@ -67,6 +68,7 @@ function validar(dados, origem) {
   for (const [chave, d] of Object.entries(dados.decisoes)) {
     if (typeof d?.valor !== 'string' || !DONOS.includes(d?.dono)) throw new ErroProducao(`${origem}: decisão "${chave}" malformada`)
   }
+  validarLiberacoes(dados.liberacoes, origem)
   return dados
 }
 

@@ -7,9 +7,16 @@
 //     formatos: { <fmt>: { marca, arquivo, medicoes: { <medicao>: { estado, resumo } }, relatorio } }
 //   }
 //
-// Registros antigos, sem o campo, continuam válidos (a VERSAO não sobe). Só o
-// motion-check grava verificações. Tudo aqui é puro: quem calcula as marcas dos
-// arquivos (sha1) é o CLI, que as passa prontas.
+// E o campo opcional `liberacoes`: o usuário libera, com as próprias palavras,
+// um alarme falso de uma medição que bloqueia, num modo e formato, para a marca
+// verificada:
+//
+//   liberacoes = [{ modo, formato, medicao, marca, nota, em }]
+//
+// Registros antigos, sem os campos, continuam válidos (a VERSAO não sobe). Só o
+// motion-check grava verificações, e só o `motion-production liberar` grava
+// liberações. Tudo aqui é puro: quem calcula as marcas dos arquivos (sha1) é o
+// CLI, que as passa prontas.
 import { ESTADOS, exigeAcao } from './check/resultado.mjs'
 import { ErroProducao } from './erros.mjs'
 
@@ -33,7 +40,11 @@ const COMANDO_DO_MODO = { revisao: (id) => `motion-check ${id}`, final: (id) => 
  * @typedef {{ marca: string, arquivo: string, medicoes: Record<string, MedicaoGravada>, relatorio: string }} FormatoVerificado
  * @typedef {{ em: string, perfil: string, formatos: Record<string, FormatoVerificado> }} Verificacao
  * @typedef {Partial<Record<'revisao'|'final', Verificacao>>} Verificacoes
+ * @typedef {{ modo: 'revisao'|'final', formato: string, medicao: string, marca: string, nota: string, em: string }} Liberacao
  */
+
+/** Medição gravada num formato; ausente do registro conta como não medida. */
+const medicaoGravada = (formato, nome) => formato.medicoes?.[nome] ?? { estado: 'nao-mediu', resumo: 'medição ausente do registro' }
 
 function validarModo(modo) {
   if (!MODOS_VERIFICACAO.includes(modo)) throw new ErroProducao(`modo de verificação inválido "${modo}" (use ${MODOS_VERIFICACAO.join(', ')})`)
@@ -63,9 +74,11 @@ export function registrarVerificacao(estado, { modo, em, perfil, formatos }) {
 
 /**
  * O que impede o avanço por causa das verificações de um modo. Lista vazia = liberado.
+ * Cada medição que bloqueia precisa estar `ok` (ou `aviso`/`nao-se-aplica`) ou
+ * ter uma liberação do usuário com a mesma marca da verificação atual.
  * `marcasAtuais` tem um item por formato do filme: a marca atual (sha1) ou null
  * quando o arquivo medido não existe mais.
- * @param {{ verificacoes?: Verificacoes }} estado
+ * @param {{ verificacoes?: Verificacoes, liberacoes?: Liberacao[] }} estado
  * @param {{ modo: 'revisao'|'final', marcasAtuais: Record<string, string|null> }} opcoes
  * @returns {string[]}
  */
@@ -91,15 +104,64 @@ export function pendenciasDeVerificacao(estado, { modo, marcasAtuais }) {
       continue
     }
     for (const nome of BLOQUEANTES) {
-      const m = f.medicoes?.[nome] ?? { estado: 'nao-mediu', resumo: 'medição ausente do registro' }
-      if (exigeAcao(m.estado)) pend.push(`${fmt}: ${nome} ${m.estado}${m.resumo ? `: ${m.resumo}` : ''}`)
+      const m = medicaoGravada(f, nome)
+      if (exigeAcao(m.estado) && !liberada(estado, { modo, formato: fmt, medicao: nome, marca: f.marca })) pend.push(`${fmt}: ${nome} ${m.estado}${m.resumo ? `: ${m.resumo}` : ''}`)
     }
   }
   return pend
 }
 
 /**
- * Mensagem de recusa: o que falhou, onde, e o caminho para resolver.
+ * Liberação de uma medição que bloqueia, dada pelo usuário para um alarme
+ * falso. Vale só para a marca que foi verificada: um arquivo refeito e
+ * verificado de novo precisa de outra liberação.
+ * @param {{ verificacoes?: Verificacoes, liberacoes?: Liberacao[] }} estado
+ * @param {{ modo: 'revisao'|'final', formato?: string, medicao: string, nota: string, em: string, formatosDoFilme?: string[] }} pedido
+ *   formatosDoFilme: os formatos da timeline (o CLI lê); com mais de um, `formato` é obrigatório
+ */
+export function liberar(estado, { modo, formato, medicao, nota, em, formatosDoFilme }) {
+  validarModo(modo)
+  if (!nota?.trim()) throw new ErroProducao('liberar exige --nota com as palavras do usuário (ex.: --nota "o fundo chapado é de propósito")')
+  if (!BLOQUEANTES.includes(medicao)) throw new ErroProducao(`"${medicao}" não bloqueia; só se liberam: ${BLOQUEANTES.join(', ')}`)
+  const verificacao = estado.verificacoes?.[modo]
+  if (!verificacao) throw new ErroProducao(`não há verificação ${NOME_DO_MODO[modo]} registrada para liberar. Rode antes: ${COMANDO_DO_MODO[modo](estado.filme)}`)
+  const verificados = Object.keys(verificacao.formatos)
+  const formatos = [...new Set([...(formatosDoFilme ?? []), ...verificados])]
+  if (!formato && formatos.length > 1) throw new ErroProducao(`o filme tem mais de um formato (${formatos.join(', ')}): passe --formato <fmt>`)
+  const fmt = formato ?? verificados[0]
+  const f = verificacao.formatos[fmt]
+  if (!f) throw new ErroProducao(`${fmt}: sem verificação ${NOME_DO_MODO[modo]} para liberar (verificados: ${verificados.join(', ')})`)
+  const m = medicaoGravada(f, medicao)
+  if (!exigeAcao(m.estado)) throw new ErroProducao(`${fmt}: ${medicao} está ${m.estado} na verificação ${NOME_DO_MODO[modo]}; não há o que liberar`)
+  const liberacao = { modo, formato: fmt, medicao, marca: f.marca, nota: nota.trim(), em }
+  const outras = (estado.liberacoes ?? []).filter((l) => !mesmaLiberacao(l, liberacao))
+  return { ...estado, liberacoes: [...outras, liberacao] }
+}
+
+/**
+ * Confere as liberações lidas de um production.json. Campo opcional: registros
+ * antigos não o têm.
+ * @param {unknown} liberacoes
+ * @param {string} origem o arquivo lido, para a mensagem
+ */
+export function validarLiberacoes(liberacoes, origem) {
+  if (liberacoes === undefined) return
+  if (!Array.isArray(liberacoes)) throw new ErroProducao(`${origem}: "liberacoes" precisa ser uma lista`)
+  liberacoes.forEach((l, i) => {
+    const campos = ['modo', 'formato', 'medicao', 'marca', 'nota', 'em']
+    if (campos.some((c) => typeof l?.[c] !== 'string' || !l[c]) || !MODOS_VERIFICACAO.includes(l.modo)) {
+      throw new ErroProducao(`${origem}: liberação ${i + 1} malformada (precisa de ${campos.join(', ')})`)
+    }
+  })
+}
+
+const mesmaLiberacao = (a, b) => a.modo === b.modo && a.formato === b.formato && a.medicao === b.medicao && a.marca === b.marca
+const liberacaoDe = (estado, chave) => (estado.liberacoes ?? []).find((l) => mesmaLiberacao(l, chave))
+const liberada = (estado, chave) => Boolean(liberacaoDe(estado, chave))
+
+/**
+ * Mensagem de recusa: o que falhou, onde, e os dois caminhos: corrigir e
+ * verificar de novo, ou liberar com o ok do usuário.
  * @param {string} id
  * @param {'revisao'|'final'} modo
  * @param {string[]} pendencias
@@ -109,12 +171,14 @@ export function mensagemDeRecusa(id, modo, pendencias) {
     `a verificação ${NOME_DO_MODO[modo]} não libera:`,
     ...pendencias.map((p) => `- ${p}`),
     `Corrija e verifique de novo: ${COMANDO_DO_MODO[modo](id)} (o relatório completo de cada formato diz onde e como resolver).`,
+    `Se for alarme falso, mostre ao usuário e, com o ok dele, registre: motion-production liberar ${id} --modo ${modo} --medicao <medição> --nota "<palavras do usuário>" (com --formato <fmt> se o filme tiver mais de um).`,
   ].join('\n')
 }
 
 /**
- * Linhas legíveis das verificações (para status e relatório).
- * @param {{ verificacoes?: Verificacoes }} estado
+ * Linhas legíveis das verificações (para status e relatório): o estado de cada
+ * medição e, nas que o usuário liberou para a marca verificada, a nota dele.
+ * @param {{ verificacoes?: Verificacoes, liberacoes?: Liberacao[] }} estado
  * @param {{ detalhes?: boolean }} [opcoes] detalhes: o resumo das medições que pedem ação
  * @returns {string[]}
  */
@@ -125,8 +189,13 @@ export function linhasDasVerificacoes(estado, { detalhes = false } = {}) {
     if (!v) continue
     linhas.push(`verificação ${modo} (${v.em}, perfil ${v.perfil}):`)
     for (const [fmt, f] of Object.entries(v.formatos)) {
-      const estados = Object.entries(f.medicoes).map(([nome, m]) => `${nome} ${m.estado}`)
+      const liberacaoDaMedicao = (medicao) => liberacaoDe(estado, { modo, formato: fmt, medicao, marca: f.marca })
+      const estados = Object.entries(f.medicoes).map(([nome, m]) => `${nome} ${m.estado}${exigeAcao(m.estado) && liberacaoDaMedicao(nome) ? ' (liberado)' : ''}`)
       linhas.push(`  ${fmt}: ${estados.join(' · ')} — ${f.arquivo}`)
+      for (const nome of BLOQUEANTES) {
+        const l = liberacaoDaMedicao(nome)
+        if (l) linhas.push(`    ${nome} liberado pelo usuário em ${l.em}: "${l.nota}"`)
+      }
       if (!detalhes) continue
       for (const [nome, m] of Object.entries(f.medicoes)) if (m.estado !== 'ok' && m.resumo) linhas.push(`    ${nome}: ${m.resumo}`)
       linhas.push(`    relatório: ${f.relatorio}`)
