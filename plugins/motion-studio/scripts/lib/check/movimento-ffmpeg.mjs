@@ -7,7 +7,7 @@
 // é normalizado a 30 fps (o original lê na taxa do arquivo) e sem trecho
 // (`--range`) nem as estatísticas por ladrilho.
 import { lerQuadrosDoFfmpeg, sondar } from './ffmpeg.mjs'
-import { medidorDeMudanca, medirMovimento, quadroDeMovimento } from './movimento.mjs'
+import { medirMovimento, sequenciaDeMovimento } from './movimento.mjs'
 import { quadrosDosCortes } from './relogio.mjs'
 
 /** Largura da luma da análise de movimento (a do original). */
@@ -28,18 +28,14 @@ export async function lerMovimento(arquivo) {
   if (!sonda.valido) throw new Error(`o vídeo não decodifica (${arquivo}): ${sonda.erro}`)
   const largura = LARGURA_MOVIMENTO
   const altura = alturaDoMovimento(sonda.largura, sonda.altura)
-  const mudanca = medidorDeMudanca(largura, altura)
+  const proximo = sequenciaDeMovimento(largura, altura, FPS_MOVIMENTO)
   const quadros = []
-  let anterior = null
   const filtro = `fps=${FPS_MOVIMENTO},scale=${largura}:${altura}:flags=area,format=gray`
   const { sobra } = await lerQuadrosDoFfmpeg({
     arquivo,
     args: ['-v', 'error', '-i', arquivo, '-an', '-sn', '-dn', '-vf', filtro, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
     tamanho: largura * altura,
-    aoQuadro: (luma) => {
-      quadros.push(quadroDeMovimento(quadros.length, FPS_MOVIMENTO, anterior ? mudanca(anterior, luma) : null))
-      anterior = Uint8Array.from(luma)
-    },
+    aoQuadro: (luma) => quadros.push(proximo(luma)),
   })
   if (sobra || !quadros.length) throw new Error(`a decodificação de ${arquivo} não fechou em quadros inteiros`)
   return { fps: FPS_MOVIMENTO, duracao: sonda.duracao, quadros }

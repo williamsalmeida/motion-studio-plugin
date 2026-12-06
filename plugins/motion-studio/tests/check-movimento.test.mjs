@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 
-import { analisarMovimento, dadosDeMovimento, medirMovimento } from '../scripts/lib/check/movimento.mjs'
+import { analisarMovimento, medirMovimento, sequenciaDeMovimento } from '../scripts/lib/check/movimento.mjs'
 import { lerRelogio } from '../scripts/lib/check/filme.mjs'
 import { quadrosDosCortes, relogioDoFilme } from '../scripts/lib/check/relogio.mjs'
 
@@ -219,15 +219,14 @@ describe('medirMovimento (o resultado da medição)', () => {
   })
 })
 
-describe('dadosDeMovimento (luma → diferença por célula)', () => {
+describe('sequenciaDeMovimento (luma → diferença por célula)', () => {
   test('mede a diferença média de cada célula da grade 8×8 em relação ao quadro anterior', () => {
     // Quadros 16×16: cada célula da grade 8×8 tem 2×2 pixels.
     const base = new Uint8Array(16 * 16).fill(100)
     const mexe = Uint8Array.from(base, (v, i) => (i === 0 || i === 1 || i === 16 || i === 17 ? 140 : v)) // célula 0 inteira
     const metade = Uint8Array.from(base, (v, i) => (i === 254 || i === 255 ? 60 : v)) // metade da célula 63
-    const d = dadosDeMovimento([base, mexe, metade], 16, 16, 30)
-    assert.equal(d.fps, 30)
-    assert.equal(d.duracao, 0.1)
+    const proximo = sequenciaDeMovimento(16, 16, 30)
+    const d = { quadros: [base, mexe, metade].map((luma) => proximo(luma)) }
     assert.deepEqual(d.quadros[0], { quadro: 0, t: 0, media: null, celulas: null })
     assert.equal(d.quadros[1].t, 1 / 30)
     assert.equal(d.quadros[1].celulas[0], 40)

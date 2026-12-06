@@ -61,22 +61,27 @@ export function medidorDeMudanca(largura, altura) {
   }
 }
 
-/** Um quadro de movimento a partir do índice, da taxa e da mudança medida (null no primeiro). */
-export const quadroDeMovimento = (i, fps, mudanca) => ({ quadro: i, t: i / fps, media: mudanca?.media ?? null, celulas: mudanca?.celulas ?? null })
-
 /**
- * Os dados de movimento de uma sequência de quadros de luma (para testes e vídeos curtos;
- * a decodificação faz o mesmo quadro a quadro, sem guardar a luma).
- * @param {Uint8Array[]} lumas
+ * Os quadros de movimento de um vídeo, um a um: a função devolvida recebe a
+ * luma do próximo quadro (`largura`×`altura`) e devolve o quadro de movimento,
+ * com a mudança em relação ao anterior (null no primeiro). Guarda só a luma
+ * anterior: a decodificação não precisa manter o vídeo.
  * @param {number} largura
  * @param {number} altura
  * @param {number} fps
- * @returns {DadosDeMovimento}
+ * @returns {(luma: Uint8Array) => QuadroDeMovimento}
  */
-export function dadosDeMovimento(lumas, largura, altura, fps) {
+export function sequenciaDeMovimento(largura, altura, fps) {
   const mudanca = medidorDeMudanca(largura, altura)
-  const quadros = lumas.map((l, i) => quadroDeMovimento(i, fps, i ? mudanca(lumas[i - 1], l) : null))
-  return { fps, duracao: lumas.length / fps, quadros }
+  let anterior = null
+  let i = 0
+  return (luma) => {
+    const m = anterior ? mudanca(anterior, luma) : null
+    const quadro = { quadro: i, t: i / fps, media: m?.media ?? null, celulas: m?.celulas ?? null }
+    anterior = Uint8Array.from(luma)
+    i++
+    return quadro
+  }
 }
 
 /** Quantil com interpolação linear (null num array vazio). */
@@ -301,7 +306,7 @@ const NOME_DO_TIPO = Object.fromEntries(TIPOS.map((t) => [t.tipo, t.nome[0]]))
  *   posicao: string | null,
  *   padrao?: string,
  *   corteMaisProximo: { quadro: number, segundos: number, batida: number|null, declarado: boolean, distancia: number } | null,
- * }} Achado
+ * }} AchadoDeMovimento
  *   segundos: do início do primeiro quadro ao fim do último
  */
 
@@ -323,7 +328,7 @@ export function medirMovimento({ dados, declarados = [], relogio = null }) {
       return !melhor || distancia < melhor.distancia ? { ...c, distancia } : melhor
     }, null)
 
-  /** @type {Achado[]} */
+  /** @type {AchadoDeMovimento[]} */
   const achados = TIPOS.flatMap(({ lista, tipo }) =>
     (lista === 'parados' ? a.parados.trechos : a[lista]).map((e) => {
       const segundos = [e.inicio, e.fim + passo]

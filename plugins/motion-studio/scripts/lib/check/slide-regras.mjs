@@ -53,7 +53,7 @@ import { num, seg } from './resultado.mjs'
  * @typedef {{ t: number, batida: number|null }} Instante
  * @typedef {{ bloco?: Bloco, forma?: Forma, texto?: string, caixa?: Caixa, chave?: string, nota?: string, instantes?: Instante[] }} AchadoDaRegra
  * @typedef {{ id: string, nome: string, avaliar?: (amostra: Amostra) => AchadoDaRegra[], avaliarFilme?: (amostras: Amostra[]) => AchadoDaRegra[] }} Regra
- * @typedef {{ regra: string, nome: string, texto: string, caixa: Caixa, posicao: string, nota?: string, instantes: Instante[] }} Achado
+ * @typedef {{ regra: string, nome: string, texto: string, caixa: Caixa, posicao: string, nota?: string, instantes: Instante[] }} AchadoDoSlide
  */
 
 /** Texto pequeno no estúdio: abaixo de 56 px num quadro de 1080 p (a legenda do kit tem 40 px). */
@@ -448,10 +448,10 @@ export function posicaoNoQuadro(caixa) {
  * Roda as regras sobre as amostras e junta os achados por regra e chave.
  * @param {Amostra[]} amostras
  * @param {Regra[]} [regras]
- * @returns {Achado[]}
+ * @returns {AchadoDoSlide[]}
  */
 export function avaliarSlide(amostras, regras = REGRAS_DO_SLIDE) {
-  /** @type {Map<string, Achado>} */
+  /** @type {Map<string, AchadoDoSlide>} */
   const achados = new Map()
   const somar = (regra, achado, instantes) => {
     const alvo = achado.bloco ?? achado.forma

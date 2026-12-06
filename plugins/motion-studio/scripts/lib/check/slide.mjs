@@ -44,7 +44,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 /** "1,34 s (b2)", ou só os segundos sem batida. */
 const instante = ({ t, batida }) => `${seg(t)}${batida === null ? '' : ` (b${batida})`}`
 
-/** @param {import('./slide-regras.mjs').Achado} a */
+/** @param {import('./slide-regras.mjs').AchadoDoSlide} a */
 function descrever(a) {
   const [primeiro, ...resto] = a.instantes
   const mais = resto.length ? ` e mais ${plural(resto.length, 'instante', 'instantes')}` : ''
@@ -52,7 +52,7 @@ function descrever(a) {
 }
 
 /**
- * @param {{ achados: import('./slide-regras.mjs').Achado[], amostras: number, isentos: { legenda: number, ui: number }, imagensQuebradas?: string[] }} entrada
+ * @param {{ achados: import('./slide-regras.mjs').AchadoDoSlide[], amostras: number, isentos: { legenda: number, ui: number }, imagensQuebradas?: string[] }} entrada
  *   isentos: leituras de texto de legenda e de UI do produto que as regras pularam;
  *   imagensQuebradas: imagens da página que não decodificaram
  * @returns {import('./resultado.mjs').Resultado}
