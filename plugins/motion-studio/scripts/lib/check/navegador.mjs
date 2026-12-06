@@ -10,7 +10,18 @@ import { pathToFileURL } from 'node:url'
 const INSTALAR = 'motion-setup instalar (ou, na pasta do estúdio: npm install playwright && npx playwright install chromium)'
 
 /**
- * @typedef {{ ok: true, navegador: { newPage: Function, close: () => Promise<void> } }} NavegadorOk
+ * O que o motion-check usa do Playwright (um recorte de Page e Browser).
+ * @typedef {{
+ *   goto: (url: string) => Promise<unknown>,
+ *   waitForFunction: (fn: () => unknown, arg: unknown, opcoes: { timeout: number }) => Promise<unknown>,
+ *   evaluate: <T, A>(fn: (arg: A) => T | Promise<T>, arg?: A) => Promise<T>,
+ *   close: () => Promise<void>,
+ * }} Pagina
+ * @typedef {{
+ *   newPage: (opcoes: { viewport: { width: number, height: number }, deviceScaleFactor: number }) => Promise<Pagina>,
+ *   close: () => Promise<void>,
+ * }} Navegador
+ * @typedef {{ ok: true, navegador: Navegador }} NavegadorOk
  * @typedef {{ ok: false, motivo: string, comoResolver: string }} NavegadorAusente
  */
 

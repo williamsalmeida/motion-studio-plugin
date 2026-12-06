@@ -56,16 +56,20 @@ function descrever(a) {
 const NO_RESUMO = 3
 
 /**
- * @param {{ achados: import('./slide-regras.mjs').Achado[], amostras: number, isentos: { legenda: number, ui: number } }} entrada
- *   isentos: leituras de texto de legenda e de UI do produto que as regras pularam
+ * @param {{ achados: import('./slide-regras.mjs').Achado[], amostras: number, isentos: { legenda: number, ui: number }, imagensQuebradas?: string[] }} entrada
+ *   isentos: leituras de texto de legenda e de UI do produto que as regras pularam;
+ *   imagensQuebradas: imagens da página que não decodificaram
  * @returns {import('./resultado.mjs').Resultado}
  */
-export function resultadoDoSlide({ achados, amostras, isentos }) {
-  const numeros = { amostras, achados, isentos }
-  if (!achados.length) return resultado('ok', `nada com cara de slide em ${amostras} amostras`, { numeros })
+export function resultadoDoSlide({ achados, amostras, isentos, imagensQuebradas = [] }) {
+  const numeros = { amostras, achados, isentos, imagensQuebradas }
+  const quebradas = imagensQuebradas.length
+    ? `; ${plural(imagensQuebradas.length, 'imagem da página não decodificou', 'imagens da página não decodificaram')} (ver o relatório)`
+    : ''
+  if (!achados.length) return resultado('ok', `nada com cara de slide em ${amostras} amostras${quebradas}`, { numeros })
   const citados = achados.slice(0, NO_RESUMO).map(descrever)
   const resto = achados.length - citados.length
-  const resumo = `${plural(achados.length, 'achado', 'achados')}: ${citados.join('; ')}${resto ? `; e mais ${plural(resto, 'achado', 'achados')} (ver o relatório)` : ''}`
+  const resumo = `${plural(achados.length, 'achado', 'achados')}: ${citados.join('; ')}${resto ? `; e mais ${plural(resto, 'achado', 'achados')} (ver o relatório)` : ''}${quebradas}`
   return resultado('aviso', resumo, {
     numeros,
     comoResolver:
@@ -118,6 +122,6 @@ export async function medirSlide({ estudio, id, fmt, timeline, relogio }, ambien
 async function lerEAvaliar({ navegador, base, id, fmt, timeline, relogio }) {
   const instantes = instantesDoSlide({ duracao: timeline.duracao, relogio })
   const { W, H } = timeline.formatos[fmt]
-  const amostras = await lerAmostras({ navegador, base, id, fmt, W, H, instantes })
-  return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras) })
+  const { amostras, imagensQuebradas } = await lerAmostras({ navegador, base, id, fmt, W, H, instantes })
+  return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras), imagensQuebradas })
 }

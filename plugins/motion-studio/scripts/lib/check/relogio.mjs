@@ -55,7 +55,7 @@ export const trechoNoRelogio = (t) => `${trecho(t)}${t.batidas ? ` (b${num(t.bat
 /**
  * Quadros dos cortes declarados na timeline (`EV.cuts`, em batidas) num vídeo de `fps`.
  * Sem EV.cuts ou sem relógio, nenhum: a análise usa só os cortes que detecta.
- * @param {Record<string, any>} timeline
+ * @param {{ EV?: { cuts?: unknown } }} timeline o módulo da timeline
  * @param {Relogio|null} relogio
  * @param {number} fps
  * @returns {number[]}

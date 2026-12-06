@@ -144,6 +144,19 @@ describe('motion-check (revisão): slide lê a página do filme', { skip: skipPa
     assert.deepEqual(c1.instantes.map((i) => [i.t, i.batida]), [[1.5, 2], [2.1, 3], [2.7, 4]])
   })
 
+  test('imagem da página que não decodifica: o slide mede assim mesmo e o relatório diz qual', () => {
+    const dir = estudio({ comPlaywright: true })
+    const pagina = path.join(dir, 'films', 'demo', 'index.html')
+    fs.writeFileSync(pagina, fs.readFileSync(pagina, 'utf8').replace('<div id="stage">', '<div id="stage"><img src="quebrada.png" style="left: 0; top: 0; width: 10px; height: 10px">'))
+    const r = run('motion-check', ['demo'], dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    const slide = relatorio(dir).medicoes.slide
+    assert.equal(slide.estado, 'aviso')
+    assert.equal(slide.numeros.imagensQuebradas.length, 1)
+    assert.match(slide.numeros.imagensQuebradas[0], /films\/demo\/quebrada\.png$/)
+    assert.match(slide.resumo, /1 imagem da página não decodificou/)
+  })
+
   test('página que falha no setup: slide sai nao-mediu com o erro, e o resto mede', () => {
     const dir = estudio({ comPlaywright: true })
     fs.writeFileSync(path.join(dir, 'films', 'demo', 'index.html'), '<script>window.__error = "cena quebrada"</script>')

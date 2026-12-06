@@ -61,7 +61,14 @@ describe('resultado do slide', () => {
     const r = resultadoDoSlide({ achados: [], amostras: 24, isentos: { legenda: 3, ui: 0 } })
     assert.equal(r.estado, 'ok')
     assert.match(r.resumo, /nada com cara de slide em 24 amostras/)
-    assert.deepEqual(r.numeros, { amostras: 24, achados: [], isentos: { legenda: 3, ui: 0 } })
+    assert.deepEqual(r.numeros, { amostras: 24, achados: [], isentos: { legenda: 3, ui: 0 }, imagensQuebradas: [] })
+  })
+
+  test('imagens da página que não decodificaram ficam no resumo e no relatório (o texto sobre elas pode ter sido lido sem elas)', () => {
+    const r = resultadoDoSlide({ achados: [], amostras: 24, isentos: { legenda: 0, ui: 0 }, imagensQuebradas: ['http://127.0.0.1/films/demo/a.png'] })
+    assert.equal(r.estado, 'ok')
+    assert.match(r.resumo, /nada com cara de slide em 24 amostras; 1 imagem da página não decodificou \(ver o relatório\)/)
+    assert.deepEqual(r.numeros.imagensQuebradas, ['http://127.0.0.1/films/demo/a.png'])
   })
 
   test('com achados: aviso (só aponta), cada um com regra, instante em s e batida, texto e posição', () => {

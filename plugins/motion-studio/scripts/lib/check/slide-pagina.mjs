@@ -226,8 +226,9 @@ export function lerQuadro() {
 /**
  * Abre a página do filme num formato e lê cada instante e a leitura seguinte.
  * Lança se a página falha no setup (window.__error) ou não fica pronta.
- * @param {{ navegador: any, base: string, id: string, fmt: string, W: number, H: number, instantes: Array<{ t: number, batida: number|null, tSeguinte: number }> }} entrada
- * @returns {Promise<import('./slide-regras.mjs').Amostra[]>}
+ * @param {{ navegador: import('./navegador.mjs').Navegador, base: string, id: string, fmt: string, W: number, H: number, instantes: Array<{ t: number, batida: number|null, tSeguinte: number }> }} entrada
+ * @returns {Promise<{ amostras: import('./slide-regras.mjs').Amostra[], imagensQuebradas: string[] }>}
+ *   imagensQuebradas: endereços das imagens da página que não decodificaram
  */
 export async function lerAmostras({ navegador, base, id, fmt, W, H, instantes }) {
   const pagina = await navegador.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
@@ -237,23 +238,29 @@ export async function lerAmostras({ navegador, base, id, fmt, W, H, instantes })
     const erro = await pagina.evaluate(() => window.__error)
     if (erro) throw new Error(`a página do filme falhou no setup (${fmt}): ${erro}`)
     if (!(await pagina.evaluate(() => typeof window.seek === 'function'))) throw new Error('a página do filme não expõe window.seek(t) (contrato do kit)')
-    await pagina.evaluate(async () => {
+    // Uma imagem que não decodifica não impede ler o texto, mas o texto sobre
+    // ela foi lido sem ela: guarda quais foram, para o relatório.
+    const imagensQuebradas = await pagina.evaluate(async () => {
       await document.fonts.ready
-      await Promise.all([...document.images].map((i) => i.decode().catch(() => 0)))
+      const imagens = [...document.images]
+      const decodificadas = await Promise.allSettled(imagens.map((i) => i.decode()))
+      return imagens.filter((_, k) => decodificadas[k].status === 'rejected').map((i) => i.currentSrc || i.src)
     })
     // seek(t) e dois quadros pintados antes de ler, como o frameAt do render.mjs.
-    const ler = (t) =>
-      pagina.evaluate(async (tempo) => {
+    const ler = async (t) => {
+      await pagina.evaluate(async (tempo) => {
         window.seek(tempo)
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      }, t).then(() => pagina.evaluate(lerQuadro))
+      }, t)
+      return pagina.evaluate(lerQuadro)
+    }
     const amostras = []
     for (const { t, batida, tSeguinte } of instantes) {
       const leitura = await ler(t)
       const seguinte = await ler(tSeguinte)
       amostras.push({ t, batida, leitura, tSeguinte, seguinte })
     }
-    return amostras
+    return { amostras, imagensQuebradas }
   } finally {
     await pagina.close()
   }
