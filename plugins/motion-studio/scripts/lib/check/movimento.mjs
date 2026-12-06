@@ -141,130 +141,193 @@ const maximo = (lista) => Math.max(...lista)
 const seCruzam = (c, d) => c[0] <= d[2] && c[2] >= d[0] && c[1] <= d[3] && c[3] >= d[1]
 
 /**
- * Analisa o movimento de um filme.
- * @param {DadosDeMovimento} dados
- * @param {number[]} [declarados] quadros dos cortes declarados na timeline (EV.cuts convertidos)
+ * O que todas as buscas de padrão usam: os quadros, o limiar de "célula em
+ * movimento" e onde há corte (perto de um corte, nada se aponta).
+ * @typedef {{
+ *   q: QuadroDeMovimento[], n: number, ruido: number, limiar: number,
+ *   ehCorte: Set<number>, cortes: Evento[], pertoDeCorte: (i: number) => boolean, cel: (i: number, k: number) => number,
+ * }} Contexto
  */
-export function analisarMovimento(dados, declarados = []) {
-  const q = dados.quadros
+
+/**
+ * Cortes: os detectados (troca larga e súbita) e os declarados, com folga de
+ * 2 quadros para o arredondamento da batida. Perto de um declarado, todo
+ * quadro com mudança vira corte (como no original), mas a lista traz um corte
+ * só por declarado.
+ * @param {QuadroDeMovimento[]} q
+ * @param {number[]} declarados
+ * @param {number} limiar
+ * @returns {{ ehCorte: Set<number>, cortes: Evento[] }}
+ */
+function acharCortes(q, declarados, limiar) {
   const n = q.length
-  const cel = (i, k) => q[i].celulas[k]
-
-  // Ruído e limiar de "célula em movimento".
-  const ruido = quantil(q.flatMap((x) => x.celulas ?? []), 0.2) || 0
-  const limiar = Math.max(0.35, Math.min(3, ruido * 4 + 0.2))
-
-  // Cortes: os detectados (troca larga e súbita) e os declarados, com folga de
-  // 2 quadros para o arredondamento da batida. Perto de um declarado, todo
-  // quadro com mudança vira corte (como no original), mas a lista traz um
-  // corte só por declarado.
   const pertoDeDeclarado = (quadro) => declarados.some((v) => Math.abs(quadro - v) <= 2)
-  const ehCorte = new Set()
-  const detectados = []
-  for (let i = 1; i < n; i++) {
+  const detectado = (i) => {
     const ini = Math.max(1, i - 3)
     const contexto = q.slice(ini, Math.min(n, i + 4)).filter((_, k) => ini + k !== i).map((x) => x.media)
     const largo = q[i].celulas.filter((v) => v > 12).length >= 45
-    const detectado = largo && q[i].media > 16 && q[i].media > 2.5 * (quantil(contexto, 0.5) || 0.1)
-    if (detectado) detectados.push(i)
-    if (detectado || (pertoDeDeclarado(q[i].quadro) && q[i].media > Math.max(1, limiar * 2))) ehCorte.add(i)
+    return largo && q[i].media > 16 && q[i].media > 2.5 * (quantil(contexto, 0.5) || 0.1)
   }
+  const indices = Array.from({ length: Math.max(0, n - 1) }, (_, k) => k + 1)
+  const detectados = indices.filter(detectado)
   const indicesDeclarados = declarados.map((v) => q.findIndex((x) => x.quadro === v)).filter((i) => i >= 0)
-  for (const i of indicesDeclarados) ehCorte.add(i)
+  const comMudancaPertoDeDeclarado = indices.filter((i) => pertoDeDeclarado(q[i].quadro) && q[i].media > Math.max(1, limiar * 2))
+  const ehCorte = new Set([...detectados, ...comMudancaPertoDeDeclarado, ...indicesDeclarados])
   const cortes = [
     ...detectados.map((i) => evento(q, i, i, { declarado: pertoDeDeclarado(q[i].quadro) })),
     ...indicesDeclarados.filter((i) => !detectados.some((d) => Math.abs(q[d].quadro - q[i].quadro) <= 2)).map((i) => evento(q, i, i, { declarado: true })),
   ].sort((a, b) => a.de - b.de)
+  return { ehCorte, cortes }
+}
+
+/**
+ * @param {DadosDeMovimento} dados
+ * @param {number[]} declarados
+ * @returns {Contexto}
+ */
+function contextoDaAnalise(dados, declarados) {
+  const q = dados.quadros
+  // Ruído e limiar de "célula em movimento".
+  const ruido = quantil(q.flatMap((x) => x.celulas ?? []), 0.2) || 0
+  const limiar = Math.max(0.35, Math.min(3, ruido * 4 + 0.2))
+  const { ehCorte, cortes } = acharCortes(q, declarados, limiar)
   const pertoDeCorte = (i) => [...ehCorte].some((v) => Math.abs(v - i) <= 2)
+  return { q, n: q.length, ruido, limiar, ehCorte, cortes, pertoDeCorte, cel: (i, k) => q[i].celulas[k] }
+}
 
-  const saltos = []
-  const paradasSecas = []
-  const arrancadas = []
-  const degraus = []
+/** Média de um grupo de células com as vizinhas (halo 8-conexo), quadro a quadro. */
+function mediaComHalo(ctx, grupo) {
+  const halo = Array.from({ length: CELULAS }, (_, k) => k).filter((k) => grupo.some((g) => Math.abs((g % GRADE) - (k % GRADE)) <= 1 && Math.abs(Math.floor(g / GRADE) - Math.floor(k / GRADE)) <= 1))
+  return (i) => halo.reduce((s, k) => s + ctx.cel(i, k), 0) / halo.length
+}
 
-  /** Junta as células marcadas em grupos (≥ 2 células) e soma à lista, estendendo um evento vizinho do mesmo lugar. */
-  const somarGrupos = (lista, mascara, a, b, extra = {}) => {
-    for (const grupo of grupos(mascara)) {
-      if (grupo.length < 2) continue
+/**
+ * Junta as células marcadas em grupos (≥ 2 células) e os soma à lista: um
+ * evento vizinho no mesmo lugar é estendido, senão entra um novo. Devolve a
+ * lista nova.
+ * @param {Contexto} ctx
+ * @param {Evento[]} lista
+ * @param {boolean[]} mascara células marcadas
+ * @param {number} a primeiro quadro do padrão
+ * @param {number} b último quadro do padrão
+ * @param {{ extra?: Record<string, unknown>, confirma?: (valor: (i: number) => number, a: number) => boolean, qualquerSobreposicao?: boolean }} [opcoes]
+ *   confirma: o padrão vale também no entorno (média com o halo)?;
+ *   qualquerSobreposicao: estende qualquer evento que se sobreponha no tempo (degraus)
+ * @returns {Evento[]}
+ */
+function somarGrupos(ctx, lista, mascara, a, b, { extra = {}, confirma = () => true, qualquerSobreposicao = false } = {}) {
+  const { q } = ctx
+  return grupos(mascara)
+    .filter((grupo) => grupo.length >= 2 && confirma(mediaComHalo(ctx, grupo), a))
+    .reduce((eventos, grupo) => {
       const l = lugar(grupo)
-      // Média do grupo com as vizinhas (halo 8-conexo): confirma o padrão no entorno, não só nas células.
-      const halo = Array.from({ length: CELULAS }, (_, k) => k).filter((k) => grupo.some((g) => Math.abs((g % GRADE) - (k % GRADE)) <= 1 && Math.abs(Math.floor(g / GRADE) - Math.floor(k / GRADE)) <= 1))
-      const valor = (i) => halo.reduce((s, k) => s + cel(i, k), 0) / halo.length
-      if (lista === paradasSecas && Math.max(valor(a), valor(a + 1), valor(a + 2)) > valor(a - 1) * 0.25) continue
-      if (lista === arrancadas && (maximo([1, 2, 3, 4, 5, 6].map((j) => valor(a - j))) > valor(a) * 0.2 || valor(a) < maximo([1, 2, 3, 4, 5].map((j) => valor(a + j))) * 0.95)) continue
-      // Um evento vizinho no mesmo lugar é estendido (num degrau, qualquer sobreposição no tempo).
-      const idx = lista.findIndex((e) => (lista === degraus || q[a].quadro <= e.de + 2) && q[a].quadro <= e.ate + 2 && q[a].quadro >= e.de && seCruzam(l.caixa, e.caixa))
-      if (idx < 0) {
-        lista.push(evento(q, a, b, { ...l, membros: grupo, ...extra }))
-        continue
-      }
-      const e = lista[idx]
+      const idx = eventos.findIndex((e) => (qualquerSobreposicao || q[a].quadro <= e.de + 2) && q[a].quadro <= e.ate + 2 && q[a].quadro >= e.de && seCruzam(l.caixa, e.caixa))
+      if (idx < 0) return [...eventos, evento(q, a, b, { ...l, membros: grupo, ...extra })]
+      const e = eventos[idx]
       const membros = [...new Set([...e.membros, ...grupo])]
       const fimNovo = q[b].quadro > e.ate ? { ate: q[b].quadro, fim: q[b].t } : {}
-      lista[idx] = { ...e, ...fimNovo, membros, ...lugar(membros) }
-    }
-  }
+      return eventos.map((x, k) => (k === idx ? { ...e, ...fimNovo, membros, ...lugar(membros) } : x))
+    }, lista)
+}
 
-  for (let i = 4; i < n - 3; i++) {
-    if (pertoDeCorte(i)) continue
-    // Salto: uma mudança de 1 a 3 quadros que aparece e some.
-    for (let len = 1; len <= 3; len++) {
+/** Quadros onde se procura um padrão: com 4 quadros antes e 3 depois, longe de corte. */
+const quadrosDeBusca = (ctx) => Array.from({ length: Math.max(0, ctx.n - 7) }, (_, k) => k + 4).filter((i) => !ctx.pertoDeCorte(i))
+
+/** Saltos: uma mudança de 1 a 3 quadros que aparece e some (3 quadros: clarão em par). */
+function acharSaltos(ctx) {
+  const { q, n, limiar, cel } = ctx
+  return quadrosDeBusca(ctx).reduce((saltos, i) => {
+    return [1, 2, 3].reduce((lista, len) => {
       const fim = i + len - 1
-      if (fim + 3 >= n || pertoDeCorte(fim)) continue
+      if (fim + 3 >= n || ctx.pertoDeCorte(fim)) return lista
       const mascara = Array.from({ length: CELULAS }, (_, k) => {
         const antes = maximo(q.slice(i - 3, i).map((x) => x.celulas[k]))
         const depois = maximo(q.slice(fim + 1, fim + 4).map((x) => x.celulas[k]))
         const pico = maximo(q.slice(i, fim + 1).map((x) => x.celulas[k]))
         return pico > Math.max(3, limiar * 5, antes * 5, depois * 5) && cel(i, k) > pico * 0.35 && cel(fim, k) > pico * 0.35 && (len < 3 || cel(i + 1, k) < pico * 0.25)
       })
-      somarGrupos(saltos, mascara, i, fim, { padrao: len === 3 ? 'clarão de dois quadros (picos em par)' : `salto de ${len} quadro${len > 1 ? 's' : ''}` })
-    }
-    // Parada seca: as células vinham se movendo forte até o quadro anterior e param por 3 quadros.
-    if (i >= 5) {
+      const padrao = len === 3 ? 'clarão de dois quadros (picos em par)' : `salto de ${len} quadro${len > 1 ? 's' : ''}`
+      return somarGrupos(ctx, lista, mascara, i, fim, { extra: { padrao } })
+    }, saltos)
+  }, [])
+}
+
+/** Paradas secas: as células vinham se movendo forte até o quadro anterior e param por 3 quadros. */
+function acharParadasSecas(ctx) {
+  const { q, limiar } = ctx
+  // No entorno também: a média com o halo cai a um quarto do que era.
+  const confirma = (valor, a) => Math.max(valor(a), valor(a + 1), valor(a + 2)) <= valor(a - 1) * 0.25
+  return quadrosDeBusca(ctx)
+    .filter((i) => i >= 5)
+    .reduce((lista, i) => {
       const mascara = Array.from({ length: CELULAS }, (_, k) => {
         const antes = q.slice(i - 4, i).map((x) => x.celulas[k])
         return antes.every((v) => v > limiar) && antes.at(-1) > Math.max(limiar * 3, maximo(antes) * 0.6) && q.slice(i, i + 3).every((x) => x.celulas[k] <= limiar)
       })
-      somarGrupos(paradasSecas, mascara, i, i)
-    }
-    // Arrancada do repouso: 6 quadros parados e o pico de velocidade logo no primeiro quadro do movimento.
-    if (i >= 7 && i + 5 < n) {
+      return somarGrupos(ctx, lista, mascara, i, i, { confirma })
+    }, [])
+}
+
+/** Arrancadas do repouso: 6 quadros parados e o pico de velocidade logo no primeiro quadro do movimento. */
+function acharArrancadas(ctx) {
+  const { q, n, limiar, cel } = ctx
+  // No entorno também: parado antes e o pico no primeiro quadro.
+  const confirma = (valor, a) => !(maximo([1, 2, 3, 4, 5, 6].map((j) => valor(a - j))) > valor(a) * 0.2 || valor(a) < maximo([1, 2, 3, 4, 5].map((j) => valor(a + j))) * 0.95)
+  return quadrosDeBusca(ctx)
+    .filter((i) => i >= 7 && i + 5 < n)
+    .reduce((lista, i) => {
       const mascara = Array.from(
         { length: CELULAS },
         (_, k) => q.slice(i - 6, i).every((x) => x.celulas[k] <= limiar) && cel(i, k) > Math.max(2, limiar * 4) && cel(i, k) >= maximo(q.slice(i + 1, i + 6).map((x) => x.celulas[k])) * 0.95,
       )
-      somarGrupos(arrancadas, mascara, i, i)
-    }
-  }
+      return somarGrupos(ctx, lista, mascara, i, i, { confirma })
+    }, [])
+}
 
-  // Degraus: numa janela de 10 quadros, a mudança de uma região liga e desliga a
-  // cada quadro (anda, para, anda). Regiões: o quadro todo e os 4 quadrantes,
-  // que dão menos artefato de borda da grade que células soltas.
-  const todas = Array.from({ length: CELULAS }, (_, k) => k)
-  const metade = GRADE / 2
-  const regioes = [todas, ...[0, 1, 2, 3].map((r) => todas.filter((k) => (k % GRADE >= metade ? 1 : 0) + (k >= CELULAS / 2 ? 2 : 0) === r))]
-  for (const regiao of regioes) {
+const TODAS_AS_CELULAS = Array.from({ length: CELULAS }, (_, k) => k)
+/** Regiões dos degraus: o quadro todo e os 4 quadrantes, que dão menos artefato de borda da grade que células soltas. */
+const REGIOES_DOS_DEGRAUS = [
+  TODAS_AS_CELULAS,
+  ...[0, 1, 2, 3].map((r) => TODAS_AS_CELULAS.filter((k) => (k % GRADE >= GRADE / 2 ? 1 : 0) + (k >= CELULAS / 2 ? 2 : 0) === r)),
+]
+
+/**
+ * Degraus: numa janela de 10 quadros, a mudança de uma região liga e desliga a
+ * cada quadro (anda, para, anda). A janela se estende enquanto o padrão segue.
+ */
+function acharDegraus(ctx) {
+  const { q, n, limiar, ehCorte, pertoDeCorte } = ctx
+  let degraus = []
+  for (const regiao of REGIOES_DOS_DEGRAUS) {
     const valores = q.map((x, i) => (x.celulas && !ehCorte.has(i) ? regiao.reduce((s, k) => s + x.celulas[k], 0) / regiao.length : 0))
+    const mascara = TODAS_AS_CELULAS.map((k) => regiao.includes(k))
     for (let i = 1; i + 9 < n; i++) {
       const v = valores.slice(i, i + 10)
       const alto = quantil(v, 0.8)
       const baixo = quantil(v, 0.2)
       if (alto < 0.12 || alto > 12 || baixo > alto * 0.3 || v.some((_, j) => pertoDeCorte(i + j))) continue
       const ligado = v.map((x) => x > alto * 0.5)
-      const trocas = ligado.slice(1).filter((x, j) => x !== ligado[j]).length
-      if (trocas < 8) continue
+      if (ligado.slice(1).filter((x, j) => x !== ligado[j]).length < 8) continue
       let j = i + 9
       while (j + 1 < n && !pertoDeCorte(j + 1) && (valores[j + 1] > alto * 0.5) !== (valores[j] > alto * 0.5)) j++
-      const mascara = todas.map((k) => regiao.includes(k))
-      somarGrupos(degraus, mascara, i, j, { padrao: baixo <= limiar ? 'alterna movimento e repouso' : 'alterna rápido e devagar (quantizado)' })
+      const padrao = baixo <= limiar ? 'alterna movimento e repouso' : 'alterna rápido e devagar (quantizado)'
+      degraus = somarGrupos(ctx, degraus, mascara, i, j, { extra: { padrao }, qualquerSobreposicao: true })
       i = j
     }
   }
+  return degraus
+}
 
-  // Trechos parados: mais de 8 quadros seguidos sem célula em movimento. O
-  // 1,5 s final fica à parte: o fim parado é da medição `final`.
+/**
+ * Trechos parados: mais de PARADO_MIN_QUADROS quadros seguidos sem célula em
+ * movimento. O FINAL_EXCLUIDO_S final fica à parte: o fim parado é da medição `final`.
+ * @param {Contexto} ctx
+ * @param {number} duracao
+ */
+function acharParados(ctx, duracao) {
+  const { q, n, limiar } = ctx
   const ativo = q.map((x) => (x.celulas ? x.celulas.some((v) => v > limiar) : null))
-  const elegivel = q.map((x) => x.media !== null && x.t < dados.duracao - FINAL_EXCLUIDO_S)
+  const elegivel = q.map((x) => x.media !== null && x.t < duracao - FINAL_EXCLUIDO_S)
   const trechos = []
   const excluidos = []
   for (let i = 1; i < n; i++) {
@@ -275,7 +338,7 @@ export function analisarMovimento(dados, declarados = []) {
   }
   const medidos = elegivel.filter(Boolean).length
   const quadrosParados = elegivel.filter((v, i) => v && !ativo[i]).length
-  const parados = {
+  return {
     trechos,
     maisLongo: trechos.reduce((m, t) => (!m || t.quadros > m.quadros ? t : m), null),
     quadrosParados,
@@ -284,8 +347,24 @@ export function analisarMovimento(dados, declarados = []) {
     finalExcluidoS: FINAL_EXCLUIDO_S,
     excluidos,
   }
+}
 
-  return { limiares: { ruido, celulaEmMovimento: limiar }, cortes, saltos, paradasSecas, arrancadas, degraus, parados }
+/**
+ * Analisa o movimento de um filme.
+ * @param {DadosDeMovimento} dados
+ * @param {number[]} [declarados] quadros dos cortes declarados na timeline (EV.cuts convertidos)
+ */
+export function analisarMovimento(dados, declarados = []) {
+  const ctx = contextoDaAnalise(dados, declarados)
+  return {
+    limiares: { ruido: ctx.ruido, celulaEmMovimento: ctx.limiar },
+    cortes: ctx.cortes,
+    saltos: acharSaltos(ctx),
+    paradasSecas: acharParadasSecas(ctx),
+    arrancadas: acharArrancadas(ctx),
+    degraus: acharDegraus(ctx),
+    parados: acharParados(ctx, dados.duracao),
+  }
 }
 
 const TIPOS = [
