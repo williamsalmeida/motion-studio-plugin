@@ -46,6 +46,11 @@ técnico e visual do estúdio.
   a imagem chega meia batida antes da voz.
 - `node --test films/<id>/tests/*.test.mjs` cobra seções contíguas, gancho
   nos 2 primeiros segundos e o intervalo máximo sem novidade (`RITMO_MAX_S`).
+- O filme termina em movimento. O último movimento visível acaba a no máximo
+  ~1 s do fim (o `motion-check` falha acima de 1,4 s). O fecho é curto: o
+  kit põe o último evento 2 batidas antes do fim e, no narrado, na última
+  palavra, com 1 a 2 batidas de cauda. Deriva lenta e elemento fino (um fio)
+  não contam como movimento.
 
 | Tipo de peça | Novidade na tela | Outras metas |
 |---|---|---|

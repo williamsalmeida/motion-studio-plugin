@@ -1,10 +1,13 @@
 // Mede um arquivo de vídeo: decodifica uma vez (ffmpeg.mjs) e passa os números
 // às medições puras. O modo final mede o arquivo entregue (forma estrita); o
 // modo revisão mede a prévia (forma normal) e soma os medidores de revisao.mjs.
-// O perfil da peça (banner, loop) vai ajustar o estado de vazios e final.
+// O perfil da peça (perfil.mjs) ajusta vazios e final; no loop, o final vira a
+// emenda entre o último e o primeiro quadro (emenda.mjs).
+import { medirEmenda, tamanhoDaEmenda } from './emenda.mjs'
 import { analisarQuadros } from './luma.mjs'
-import { lerLuma, medirLoudness, sondar } from './ffmpeg.mjs'
+import { lerEmenda, lerLuma, medirLoudness, sondar } from './ffmpeg.mjs'
 import { medirFinal } from './final.mjs'
+import { aplicarPerfil } from './perfil.mjs'
 import { resultado } from './resultado.mjs'
 import { medirVazios } from './vazios.mjs'
 import { medirVideo } from './video.mjs'
@@ -26,11 +29,11 @@ export function naoMedidas(nomes, motivo, comoResolver = COMO_RESOLVER_FORA_DO_C
 }
 
 /**
- * Mede vídeo, vazios e final num arquivo.
- * @param {{ arquivo: string, esperado: import('./video.mjs').Esperado, estrito: boolean }} entrada
+ * Mede vídeo, vazios e final num arquivo, ajustados ao perfil da peça.
+ * @param {{ arquivo: string, esperado: import('./video.mjs').Esperado, estrito: boolean, perfil?: import('./perfil.mjs').Perfil }} entrada
  * @returns {Promise<{ medicoes: Record<string, import('./resultado.mjs').Resultado> }>}
  */
-export async function medirArquivo({ arquivo, esperado, estrito }) {
+export async function medirArquivo({ arquivo, esperado, estrito, perfil = 'filme' }) {
   const sonda = sondar(arquivo)
   if (!sonda.valido) {
     const video = medirVideo({ analise: analisarQuadros([]), sonda, lufs: null, esperado, estrito })
@@ -46,11 +49,7 @@ export async function medirArquivo({ arquivo, esperado, estrito }) {
   }
   const analise = analisarQuadros(quadros)
   const lufs = sonda.temAudio && !sonda.gif ? medirLoudness(arquivo) : null
-  return {
-    medicoes: {
-      video: medirVideo({ analise, sonda, lufs, esperado, estrito }),
-      vazios: medirVazios(analise),
-      final: medirFinal(analise),
-    },
-  }
+  const emenda = perfil === 'loop' ? medirEmenda(await lerEmenda(arquivo, tamanhoDaEmenda(sonda.largura, sonda.altura))) : undefined
+  const medicoes = { video: medirVideo({ analise, sonda, lufs, esperado, estrito }), vazios: medirVazios(analise), final: medirFinal(analise) }
+  return { medicoes: aplicarPerfil(medicoes, { perfil, emenda }) }
 }

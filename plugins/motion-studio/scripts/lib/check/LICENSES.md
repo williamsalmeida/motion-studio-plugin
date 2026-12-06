@@ -66,44 +66,36 @@ Mudanças em relação ao `look.py` original, feitas para o estúdio:
 
 ## cinetic (MIT)
 
-- Projeto: cinetic, <https://github.com/Leonxlnx/cinetic>,
-  commit `95252313ff821e8c450455e13bdf013acb557369`.
-- Licença: MIT. Aviso de copyright e de permissão do original:
-
-  ```
-  MIT License
-
-  Copyright (c) 2026 Leonxlnx
-
-  Permission is hereby granted, free of charge, to any person obtaining a copy
-  of this software and associated documentation files (the "Software"), to deal
-  in the Software without restriction, including without limitation the rights
-  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-  copies of the Software, and to permit persons to whom the Software is
-  furnished to do so, subject to the following conditions:
-
-  The above copyright notice and this permission notice shall be included in all
-  copies or substantial portions of the Software.
-
-  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-  SOFTWARE.
-  ```
+- Projeto: cinetic, <https://github.com/Leonxlnx/cinetic>, commit
+  `95252313ff821e8c450455e13bdf013acb557369`.
+- Licença: MIT, `Copyright (c) 2026 Leonxlnx`. Texto completo em
+  [`LICENSE-cinetic`](LICENSE-cinetic).
 
 ### O que veio de onde
 
 | Arquivo daqui | Origem no cinetic |
 |---|---|
+| `emenda.mjs` (e `lerEmenda` em `ffmpeg.mjs`) | `skills/cinetic/kit/scripts/frames.mjs`, `loopSeam()` e a regra que reprova o loop no `check`: último quadro contra o primeiro e contra o penúltimo, em RGB com o lado maior de 192 px, células de 8×8 px |
 | `movimento.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `measureMotion()` e seus auxiliares (`motionQuantile`, `motionGroups`, `motionPosition`): ruído e limiar de célula em movimento, cortes declarados e detectados, saltos, paradas secas, arrancadas do repouso, degraus e trechos parados |
 | `movimento-ffmpeg.mjs` | `skills/cinetic/kit/scripts/frames.mjs`, `motionFrames()`: luma de 160 px de largura com `scale=…:flags=area,format=gray` por pipe, diferença média por célula da grade 8×8 |
 
 ### Notas de mudança
 
-Mudanças em relação ao `frames.mjs` original, feitas para o estúdio:
+Mudanças em relação ao `frames.mjs` original, feitas para o estúdio.
+
+#### Emenda do loop (`loopSeam`)
+
+- **Limiares:** os do original. A emenda falha quando a média passa de
+  max(1,2 %, 2 · passo + 0,4 %) ou a pior célula passa de
+  max(10 %, 2 · passo + 3 %), sendo o passo a diferença entre o penúltimo e o
+  último quadro do próprio filme.
+- **Leitura:** o original lê o primeiro quadro e o último segundo (`-sseof -1`)
+  em duas chamadas; aqui uma leitura só do arquivo inteiro, na taxa dele
+  (`-fps_mode passthrough`), guarda o primeiro e os dois últimos quadros.
+- **Saída:** no perfil `loop` do estúdio, a emenda ocupa o lugar da medição
+  `final` (bloqueia), com o estado, o resumo em pt-BR e como resolver.
+
+#### Movimento (`measureMotion`, `motionFrames`)
 
 - **Reescrita:** código novo em Node, separado em funções puras sobre os
   quadros (`movimento.mjs`) e I/O (`movimento-ffmpeg.mjs`); nomes, padrões e

@@ -19,7 +19,8 @@ export const RITMO_MAX_S = 3
 /** Cenas na ordem e quantas batidas cada uma dura. */
 const CENAS = [
   ['opening', 16],
-  ['closing', 8],
+  // O fecho é curto de propósito: o filme termina em movimento (motion-check, medição final).
+  ['closing', 6],
 ]
 
 export const ORDER = CENAS.map(([key]) => key)
@@ -48,7 +49,8 @@ export const EV = {
   openLine: S('opening') + 12,
   // A marca começa a subir durante o whip de entrada: o corte já chega com conteúdo.
   closeMark: S('closing') - 0.5,
-  closeRule: S('closing') + 3,
+  // Último evento 2 batidas antes do fim: o quadro final nunca fica parado mais que ~1 s.
+  closeRule: S('closing') + 4,
   /** Cortes entre cenas: o whoosh termina exatamente neles. */
   cuts: ORDER.slice(1).map((key) => SECTIONS[key][0]),
 }
