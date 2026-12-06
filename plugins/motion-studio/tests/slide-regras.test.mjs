@@ -4,41 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { avaliarSlide, REGRAS_DO_SLIDE } from '../scripts/lib/check/slide-regras.mjs'
-
-const W = 1920
-const H = 1080
-
-/** Bloco de texto em pixels de um quadro 1920×1080 (a extração entrega frações). */
-function bloco(texto, { x = 40, y = 30, w = 200, px = 32, ...resto } = {}) {
-  return {
-    id: resto.id ?? texto.length,
-    texto,
-    x0: x / W,
-    y0: y / H,
-    x1: (x + w) / W,
-    y1: (y + px * 1.2) / H,
-    fs: px / H,
-    ls: 0,
-    caixaAlta: false,
-    mono: false,
-    peso: 400,
-    cor: [20, 20, 20, 1],
-    alinhamento: 'left',
-    linhas: 1,
-    superficie: 0,
-    capturada: false,
-    marca: null,
-    trecho: `<div> ${JSON.stringify(texto)}`,
-    ...resto,
-  }
-}
-
-const leitura = (blocos, formas = []) => ({ W, H, blocos, formas, superficies: [] })
-
-/** Amostra parada: a segunda leitura (0,1 s depois) é igual à primeira. */
-const amostra = (blocos, { t = 1.34, batida = 2, formas = [] } = {}) => ({ t, batida, leitura: leitura(blocos, formas), tSeguinte: t + 0.1, seguinte: leitura(blocos, formas) })
-
-const regras = (achados) => achados.map((a) => `${a.regra} ${a.texto}`)
+import { amostra, bloco, leitura, regras } from './apoio/slide.mjs'
 
 describe('rótulo de canto (C1)', () => {
   test('texto pequeno parado no canto aciona, com o instante, a batida e a posição', () => {

@@ -72,10 +72,19 @@ export const RX = {
     /(?<!\p{L})(chapter|scene|act|step|part|film|episode|shot|take|bar|beat|cap[ií]tulo|cena|ato|passo|parte|etapa|epis[óo]dio|filme|tomada|compasso|batida)\s*0?\d/iu,
   contadorSolto: /^\s*0\d\s*$/,
   vinteEQuatroPorSete: /^\s*24\s*\/\s*7\b/,
+  metadado:
+    /\bBPM\b|\bFPS\b|\b(?:FRAME|QUADRO)\s*\d|\b(?:1920|3840|1280)\s*[x×]\s*(?:1080|2160|720)\b|\bT\s*[+]\s*\d|\bTC\b|\b\d{1,2}:\d{2}:\d{2}(?:[.:]\d+)?\b|\b\d{1,2}:\d{2}\.\d{1,3}\b|\bREC\b/,
+  versao: /\bv\d+\.\d+(?:\.\d+)?\b|©/i,
 }
 
 /** C3: maior tamanho de um contador (0,06 da altura no original = 64,8 px em 1080 p). */
 const CONTADOR_MAX_PX = 0.06 * 1080
+
+/** Quantas letras o texto tem (com acento). */
+const letras = (texto) => texto.replace(/[^\p{L}]/gu, '').length
+
+/** Número com vírgula decimal, duas casas ("0,12"). */
+const decimal = (v) => v.toFixed(2).replace('.', ',')
 
 /** @type {Regra[]} */
 export const REGRAS_DO_SLIDE = [
@@ -103,6 +112,33 @@ export const REGRAS_DO_SLIDE = [
           if (tamanho1080(b, leitura) > CONTADOR_MAX_PX || RX.vinteEQuatroPorSete.test(b.texto)) return false
           return RX.contadorNumero.test(b.texto) || RX.contadorPalavra.test(b.texto) || (pequeno(b, leitura) && RX.contadorSolto.test(b.texto))
         })
+        .map((bloco) => ({ bloco })),
+  },
+  {
+    // C2: rótulo pequeno em caixa-alta com letras espaçadas (o "kicker" de página).
+    id: 'C2',
+    nome: 'caixa-alta espaçada',
+    avaliar: ({ leitura }) =>
+      livres(leitura)
+        .filter((b) => b.caixaAlta && b.ls >= 0.05 && pequeno(b, leitura) && letras(b.texto) >= 2)
+        .map((bloco) => ({ bloco, nota: `espaçamento entre letras de ${decimal(bloco.ls)} em` })),
+  },
+  {
+    // C4: metadado de produção na tela (BPM, FPS, resolução, timecode, REC, versão, ©).
+    id: 'C4',
+    nome: 'metadado de produção',
+    avaliar: ({ leitura }) =>
+      livres(leitura)
+        .filter((b) => (RX.metadado.test(b.texto) && tamanho1080(b, leitura) <= CONTADOR_MAX_PX) || (RX.versao.test(b.texto) && pequeno(b, leitura)))
+        .map((bloco) => ({ bloco })),
+  },
+  {
+    // C5: microtexto em fonte mono (o "terminal" de enfeite).
+    id: 'C5',
+    nome: 'microtexto mono',
+    avaliar: ({ leitura }) =>
+      livres(leitura)
+        .filter((b) => b.mono && pequeno(b, leitura))
         .map((bloco) => ({ bloco })),
   },
 ]
