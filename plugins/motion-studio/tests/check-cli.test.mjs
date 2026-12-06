@@ -204,6 +204,78 @@ describe('motion-check --final', { skip }, () => {
   })
 })
 
+describe('motion-production liberar', { skip }, () => {
+  const s = (d) => `testsrc2=s=${W}x${H}:r=${FPS}:d=${d}`
+  const telaPreta = `${s(1)}[a];color=black:s=${W}x${H}:r=${FPS}:d=1[b];${s(1)}[c];[a][b][c]concat=n=3:v=1:a=0`
+  const NOTA = 'a tela preta é a pausa dramática, pode seguir'
+  const liberarCli = (dir, ...args) => run('motion-production', ['liberar', 'demo', '--modo', 'final', ...args], dir)
+  const concluirRender = (dir) => run('motion-production', ['concluir', 'demo', 'render'], dir)
+
+  test('verificação com falha, liberação com as palavras do usuário e conclusão do render', () => {
+    const dir = estudio()
+    gerar(mp4(dir), { video: telaPreta })
+    const verificado = check(dir)
+    assert.equal(verificado.status, 1)
+    assert.match(verificado.stdout, /alarme falso[\s\S]*motion-production liberar demo --modo final --formato 16x9 --medicao vazios --nota/)
+    const recusa = concluirRender(dir)
+    assert.equal(recusa.status, 1)
+    assert.match(recusa.stderr, /motion-production liberar demo --modo final --medicao <medição>/)
+
+    const semNota = liberarCli(dir, '--medicao', 'vazios')
+    assert.equal(semNota.status, 1)
+    assert.match(semNota.stderr, /liberar exige --nota/)
+    const semFalha = liberarCli(dir, '--medicao', 'video', '--nota', NOTA)
+    assert.equal(semFalha.status, 1)
+    assert.match(semFalha.stderr, /video está ok/)
+    assert.equal(producao(dir).liberacoes, undefined, 'recusas não gravam nada')
+
+    const l = liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA)
+    assert.equal(l.status, 0, l.stderr)
+    assert.match(l.stdout, /liberado vazios \(final, 16x9\)/)
+    assert.deepEqual(producao(dir).liberacoes.map((x) => [x.modo, x.formato, x.medicao, x.marca, x.nota]), [['final', '16x9', 'vazios', sha1(mp4(dir)), NOTA]])
+
+    const st = run('motion-production', ['status', 'demo'], dir)
+    assert.match(st.stdout, /16x9: video ok · vazios falha \(liberado\)/)
+    assert.match(st.stdout, new RegExp(`vazios liberado pelo usuário em .*"${NOTA}"`))
+    assert.match(run('motion-production', ['relatorio', 'demo'], dir).stdout, new RegExp(`- vazios liberado pelo usuário em .*"${NOTA}"`))
+
+    const c = concluirRender(dir)
+    assert.equal(c.status, 0, c.stderr)
+    assert.match(c.stdout, /concluído render/)
+  })
+
+  test('MP4 refeito e verificado de novo: a liberação antiga não vale, é preciso liberar de novo', () => {
+    const dir = estudio()
+    gerar(mp4(dir), { video: telaPreta })
+    check(dir)
+    assert.equal(liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA).status, 0)
+    gerar(mp4(dir), { video: telaPreta, tom: 660 })
+    assert.equal(check(dir).status, 1)
+    const recusa = concluirRender(dir)
+    assert.equal(recusa.status, 1)
+    assert.match(recusa.stderr, /16x9: vazios falha/)
+    assert.equal(liberarCli(dir, '--medicao', 'vazios', '--nota', 'continua de propósito').status, 0)
+    assert.equal(concluirRender(dir).status, 0)
+  })
+
+  test('filme com dois formatos exige --formato; sem verificação ou sem --modo recusa', () => {
+    const dir = estudio({ formatos: { '16x9': { W, H }, '9x16': { W: H, H: W } } })
+    const semVerificacao = liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA)
+    assert.equal(semVerificacao.status, 1)
+    assert.match(semVerificacao.stderr, /não há verificação final registrada/)
+    const semModo = run('motion-production', ['liberar', 'demo', '--medicao', 'vazios', '--nota', NOTA], dir)
+    assert.equal(semModo.status, 1)
+    assert.match(semModo.stderr, /--modo/)
+
+    gerar(mp4(dir, '16x9'), { video: telaPreta })
+    assert.equal(check(dir, '--fmt', '16x9').status, 1)
+    const semFormato = liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA)
+    assert.equal(semFormato.status, 1)
+    assert.match(semFormato.stderr, /mais de um formato \(16x9, 9x16\): passe --formato/)
+    assert.equal(liberarCli(dir, '--formato', '16x9', '--medicao', 'vazios', '--nota', NOTA).status, 0)
+  })
+})
+
 describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada', () => {
   test('sem ffmpeg: mostra o comando de instalação', () => {
     const dir = estudio()

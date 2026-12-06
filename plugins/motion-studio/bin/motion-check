@@ -140,13 +140,17 @@ async function main() {
   }
   E.salvarProducao(estudio, registrarVerificacao(estado, { modo: 'final', em, perfil, formatos: formatosGravados }))
 
-  const bloqueios = medidos.flatMap(({ fmt, medicoes }) => BLOQUEANTES.filter((n) => exigeAcao(medicoes[n]?.estado ?? 'nao-mediu')).map((n) => `${fmt} ${n}`))
+  const bloqueios = medidos.flatMap(({ fmt, medicoes }) => BLOQUEANTES.filter((n) => exigeAcao(medicoes[n]?.estado ?? 'nao-mediu')).map((medicao) => ({ fmt, medicao })))
   linhas.push(`registrado em films/${id}/production.json (verificacoes.final)`)
   linhas.push(
     bloqueios.length
-      ? `BLOQUEIA: ${bloqueios.join(', ')}. Corrija e rode de novo: motion-check ${id} --final`
+      ? `BLOQUEIA: ${bloqueios.map((x) => `${x.fmt} ${x.medicao}`).join(', ')}. Corrija e rode de novo: motion-check ${id} --final`
       : `nenhuma falha bloqueante: motion-production concluir ${id} render`,
   )
+  if (bloqueios.length) {
+    linhas.push('Se for alarme falso, mostre ao usuário e, com o ok dele, libere cada uma:')
+    for (const { fmt, medicao } of bloqueios) linhas.push(`  motion-production liberar ${id} --modo final --formato ${fmt} --medicao ${medicao} --nota "<palavras do usuário>"`)
+  }
   console.log(linhas.join('\n'))
   return bloqueios.length ? 1 : 0
 }

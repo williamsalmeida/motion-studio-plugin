@@ -9,7 +9,7 @@ const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scrip
 const { DECISOES, fasesDo, FASES } = await import(pathToFileURL(path.join(LIB, 'catalog.mjs')).href)
 const E = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { pedidoDeChave, temChaveElevenLabs } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
-const { linhasDasVerificacoes } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
+const { liberar, linhasDasVerificacoes } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
 const { lerTimeline, renderFinalPadrao } = await import(pathToFileURL(path.join(LIB, 'check', 'filme.mjs')).href)
 const { marcaDoArquivo } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
 
@@ -21,6 +21,9 @@ const AJUDA = `motion-production <comando> [...]
   decidir <id> <chave> <valor> [--dono usuario|agente|delegado] [--porque "..."] [--fase <fase>]
   aprovar <id> <fase> --nota "<palavras do usuário>"
   concluir <id> render|entrega [--nota "..."]   render exige motion-check <id> --final sem falha
+  liberar <id> --modo revisao|final --medicao video|vazios|final --nota "<palavras do usuário>" [--formato <fmt>]
+                                            alarme falso: vale só para a versão verificada; --formato
+                                            é obrigatório quando o filme tem mais de um
   rodada <id> --fase <fase> --pedido "..." [--pedido "..."]
   portao <id> previa|final                  sai com 0 (liberado) ou 3 (bloqueado)
   relatorio <id>                            Markdown: decisões do usuário, minhas, rodadas
@@ -177,6 +180,15 @@ async function main() {
       const fase = precisa(args[1], 'render|entrega')
       const marcasAtuais = fase === 'render' ? await marcasDoRender(estudio, estado) : undefined
       return grava(E.concluir(estado, { fase, nota: flags.nota, em, marcasAtuais }), `concluído ${fase}`)
+    }
+    case 'liberar': {
+      const modo = precisa(flags.modo, '--modo')
+      const medicao = precisa(flags.medicao, '--medicao')
+      const timeline = await lerTimeline(estudio, id)
+      const formatosDoFilme = timeline.ok ? Object.keys(timeline.formatos) : []
+      const novo = liberar(estado, { modo, formato: flags.formato, medicao, nota: flags.nota, em, formatosDoFilme })
+      const l = novo.liberacoes.at(-1)
+      return grava(novo, `liberado ${l.medicao} (${l.modo}, ${l.formato}) para a versão verificada: "${l.nota}"`)
     }
     case 'rodada':
       return grava(E.abrirRodada(estado, { fase: precisa(flags.fase, '--fase'), pedidos: flags.pedido, em }), 'rodada aberta; as aprovações a partir dessa fase caíram')
