@@ -7,7 +7,7 @@ import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
 import { ErroProducao } from './erros.mjs'
-import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao, validarLiberacoes } from './verificacoes.mjs'
+import { linhasDasVerificacoes, mensagemDeRecusa, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
 
 export { ErroProducao }
 
@@ -68,6 +68,7 @@ function validar(dados, origem) {
   for (const [chave, d] of Object.entries(dados.decisoes)) {
     if (typeof d?.valor !== 'string' || !DONOS.includes(d?.dono)) throw new ErroProducao(`${origem}: decisão "${chave}" malformada`)
   }
+  validarVerificacoes(dados.verificacoes, origem)
   validarLiberacoes(dados.liberacoes, origem)
   return dados
 }

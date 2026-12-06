@@ -7,7 +7,7 @@ import path from 'node:path'
 import { describe, test } from 'node:test'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
+import { ErroProducao, aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
 import { aprovarFase } from './apoio/producao.mjs'
 import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
@@ -146,4 +146,37 @@ test('registro antigo, sem os campos novos, continua sendo lido e aprovado como 
   const aprovado = aprovar(responder(e, 'briefing'), { fase: 'briefing', nota: 'pode seguir', em: EM })
   assert.equal(faseAtual(aprovado), 'roteiro')
   assert.doesNotMatch(relatorio(aprovado), /Verificações/)
+})
+
+describe('leitura de verificações gravadas', () => {
+  const gravar = (dados) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estudio-verif-'))
+    fs.mkdirSync(path.join(dir, 'films', 'teste'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'films', 'teste', 'production.json'), JSON.stringify(dados))
+    return dir
+  }
+  const ler = (dados) => lerProducao(gravar(dados), 'teste')
+  const verificado = () => verificar(animaticAprovado(), { '16x9': formato('16x9') })
+
+  test('uma verificação gravada pelo motion-check é lida de volta igual', () => {
+    const e = verificado()
+    assert.deepEqual(ler(e).verificacoes, e.verificacoes)
+  })
+
+  test('verificações malformadas são recusadas com uma mensagem clara, não um TypeError', () => {
+    const base = verificado()
+    const comFinal = (final) => ({ ...base, verificacoes: { final } })
+    const casos = [
+      [{ ...base, verificacoes: [] }, /"verificacoes" precisa ser um objeto/],
+      [{ ...base, verificacoes: { outro: base.verificacoes.final } }, /modo de verificação "outro" desconhecido/],
+      [comFinal({ ...base.verificacoes.final, formatos: null }), /verificação final malformada/],
+      [comFinal({ ...base.verificacoes.final, em: 3 }), /verificação final malformada/],
+      [comFinal({ ...base.verificacoes.final, formatos: { '16x9': { ...formato('16x9'), medicoes: 'ok' } } }), /verificação final, formato 16x9: "medicoes" precisa ser um objeto/],
+      [comFinal({ ...base.verificacoes.final, formatos: { '16x9': { ...formato('16x9'), marca: undefined } } }), /verificação final, formato 16x9: falta a marca/],
+      [comFinal({ ...base.verificacoes.final, formatos: { '16x9': formato('16x9', { medicoes: { vazios: { estado: 'talvez' } } }) } }), /verificação final, formato 16x9, medição vazios: estado inválido "talvez"/],
+    ]
+    for (const [dados, erro] of casos) {
+      assert.throws(() => ler(dados), (e) => e instanceof ErroProducao && erro.test(e.message), `esperava ${erro}`)
+    }
+  })
 })

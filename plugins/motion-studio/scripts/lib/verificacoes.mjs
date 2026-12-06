@@ -58,6 +58,23 @@ function validarModo(modo) {
   if (!MODOS_VERIFICACAO.includes(modo)) throw new ErroProducao(`modo de verificação inválido "${modo}" (use ${MODOS_VERIFICACAO.join(', ')})`)
 }
 
+const ehObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+const textoCheio = (v) => typeof v === 'string' && v.length > 0
+
+/**
+ * Confere um formato verificado; `onde` abre as mensagens de erro.
+ * @param {unknown} f
+ * @param {string} onde
+ */
+function conferirFormato(f, onde) {
+  if (!ehObjeto(f) || !textoCheio(f.marca)) throw new ErroProducao(`${onde}: falta a marca do que foi medido`)
+  if (typeof f.arquivo !== 'string' || typeof f.relatorio !== 'string') throw new ErroProducao(`${onde}: faltam o arquivo medido e o relatório`)
+  if (f.medicoes !== undefined && !ehObjeto(f.medicoes)) throw new ErroProducao(`${onde}: "medicoes" precisa ser um objeto`)
+  for (const [nome, m] of Object.entries(f.medicoes ?? {})) {
+    if (!ESTADOS.includes(m?.estado)) throw new ErroProducao(`${onde}, medição ${nome}: estado inválido "${m?.estado}" (use ${ESTADOS.join(', ')})`)
+  }
+}
+
 /**
  * Grava o resultado de um modo. Formatos medidos de novo substituem os antigos;
  * os outros formatos do mesmo modo ficam (a marca já diz se continuam valendo).
@@ -68,13 +85,7 @@ export function registrarVerificacao(estado, { modo, em, perfil, formatos }) {
   validarModo(modo)
   const entradas = Object.entries(formatos ?? {})
   if (!entradas.length) throw new ErroProducao('a verificação precisa de ao menos um formato medido')
-  for (const [fmt, f] of entradas) {
-    if (typeof f?.marca !== 'string' || !f.marca) throw new ErroProducao(`formato ${fmt}: falta a marca do que foi medido`)
-    if (typeof f.arquivo !== 'string' || typeof f.relatorio !== 'string') throw new ErroProducao(`formato ${fmt}: faltam o arquivo medido e o relatório`)
-    for (const [nome, m] of Object.entries(f.medicoes ?? {})) {
-      if (!ESTADOS.includes(m?.estado)) throw new ErroProducao(`formato ${fmt}, medição ${nome}: estado inválido "${m?.estado}" (use ${ESTADOS.join(', ')})`)
-    }
-  }
+  for (const [fmt, f] of entradas) conferirFormato(f, `formato ${fmt}`)
   const anterior = estado.verificacoes?.[modo]
   const novo = { em, perfil, formatos: { ...(anterior?.formatos ?? {}), ...formatos } }
   return { ...estado, verificacoes: { ...(estado.verificacoes ?? {}), [modo]: novo } }
@@ -161,6 +172,25 @@ export function validarLiberacoes(liberacoes, origem) {
       throw new ErroProducao(`${origem}: liberação ${i + 1} malformada (precisa de ${campos.join(', ')})`)
     }
   })
+}
+
+/**
+ * Confere as verificações lidas de um production.json (conteúdo não confiável:
+ * um campo malformado não pode virar TypeError adiante). Campo opcional:
+ * registros antigos não o têm.
+ * @param {unknown} verificacoes
+ * @param {string} origem o arquivo lido, para a mensagem
+ */
+export function validarVerificacoes(verificacoes, origem) {
+  if (verificacoes === undefined) return
+  if (!ehObjeto(verificacoes)) throw new ErroProducao(`${origem}: "verificacoes" precisa ser um objeto`)
+  for (const [modo, v] of Object.entries(verificacoes)) {
+    if (!MODOS_VERIFICACAO.includes(modo)) throw new ErroProducao(`${origem}: modo de verificação "${modo}" desconhecido (use ${MODOS_VERIFICACAO.join(', ')})`)
+    if (!ehObjeto(v) || !textoCheio(v.em) || !textoCheio(v.perfil) || !ehObjeto(v.formatos)) {
+      throw new ErroProducao(`${origem}: verificação ${modo} malformada (precisa de em, perfil e formatos)`)
+    }
+    for (const [fmt, f] of Object.entries(v.formatos)) conferirFormato(f, `${origem}: verificação ${modo}, formato ${fmt}`)
+  }
 }
 
 const mesmaLiberacao = (a, b) => a.modo === b.modo && a.formato === b.formato && a.medicao === b.medicao && a.marca === b.marca
