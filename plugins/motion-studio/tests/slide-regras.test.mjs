@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { avaliarSlide, REGRAS_DO_SLIDE } from '../scripts/lib/check/slide-regras.mjs'
-import { amostra, bloco, leitura, regras } from './apoio/slide.mjs'
+import { amostra, bloco, da, leitura, regras } from './apoio/slide.mjs'
 
 describe('rótulo de canto (C1)', () => {
   test('texto pequeno parado no canto aciona, com o instante, a batida e a posição', () => {
@@ -24,8 +24,8 @@ describe('rótulo de canto (C1)', () => {
   })
 
   test('texto de 56 px ou mais no canto não é rótulo', () => {
-    assert.deepEqual(avaliarSlide([amostra([bloco('Acme Studio', { px: 56 })])]), [])
-    assert.deepEqual(regras(avaliarSlide([amostra([bloco('Acme Studio', { px: 55 })])])), ['C1 Acme Studio'])
+    assert.deepEqual(da('C1', avaliarSlide([amostra([bloco('Acme Studio', { px: 56 })])])), [])
+    assert.deepEqual(da('C1', avaliarSlide([amostra([bloco('Acme Studio', { px: 55 })])])), ['C1 Acme Studio'])
   })
 
   test('texto pequeno no meio do quadro não aciona', () => {

@@ -185,3 +185,31 @@ describe('título digitado letra a letra (T1)', () => {
     assert.deepEqual(da('T1', avaliarSlide([amostra([pequeno('Uma for')], { seguinte: leitura([pequeno('Uma forma')]) })])), [])
   })
 })
+
+describe('barra de progresso (P1)', () => {
+  /** A mesma barra fina (id 50) em amostras seguidas, com estas larguras em px. */
+  const serie = (larguras, resto = {}) =>
+    larguras.map((w, i) => amostra([], { t: 0.25 + i * 0.5, batida: i, formas: [forma({ id: 50, x: 0, y: 1060, w, h: 8, ...resto })] }))
+  const p1 = (amostras) => avaliarSlide(amostras).filter((a) => a.regra === 'P1')
+
+  test('barra fina que cresce ao longo do filme aciona, com todos os instantes', () => {
+    const achados = p1(serie([200, 500, 900, 1300]))
+    assert.equal(achados.length, 1)
+    assert.equal(achados[0].texto, '<div#f50>')
+    assert.deepEqual(
+      achados[0].instantes.map((i) => i.batida),
+      [0, 1, 2, 3],
+    )
+    assert.match(achados[0].nota, /cresce de 10 % a 68 % da largura entre 0,25 s e 1,75 s/)
+    assert.equal(achados[0].posicao, 'embaixo no centro')
+  })
+
+  test('barra parada, que vai e volta, em menos de 3 amostras, grossa ou num cartão não aciona', () => {
+    assert.deepEqual(p1(serie([900, 900, 900, 900])), [])
+    assert.deepEqual(p1(serie([200, 900, 200, 900, 200])), [])
+    assert.deepEqual(p1(serie([200, 1300])), [])
+    assert.deepEqual(p1(serie([200, 500, 900, 1300], { h: 40 })), [])
+    assert.deepEqual(p1(serie([200, 500, 900, 1300], { superficie: 3 })), [])
+    assert.deepEqual(p1(serie([200, 500, 900, 1300], { marca: 'ui' })), [])
+  })
+})

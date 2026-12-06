@@ -21,6 +21,8 @@
 // fração da altura. O tamanho de texto do estúdio é em pixels de um quadro de
 // 1080 p (lado curto): `tamanho1080(bloco, leitura)`.
 
+import { num, seg } from './resultado.mjs'
+
 /**
  * @typedef {{ x0: number, y0: number, x1: number, y1: number }} Caixa  frações do quadro
  * @typedef {Caixa & {
@@ -86,8 +88,6 @@ const TITULO_MIN_PX = 0.05 * 1080
 /** Quantas letras o texto tem (com acento). */
 const letras = (texto) => texto.replace(/[^\p{L}]/gu, '').length
 
-/** Número com vírgula decimal, duas casas ("0,12"). */
-const decimal = (v) => v.toFixed(2).replace('.', ',')
 
 /** Fração como porcentagem inteira ("62 %"). */
 const pct = (v) => `${Math.round(v * 100)} %`
@@ -154,7 +154,7 @@ function layoutDeSlide({ leitura, seguinte }) {
  */
 function tituloDigitado({ t, leitura, tSeguinte, seguinte }) {
   const [antes, depois] = tSeguinte >= t ? [leitura, seguinte] : [seguinte, leitura]
-  const dt = decimal(Math.abs(tSeguinte - t)).replace(/0$/, '')
+  const dt = num(Math.abs(tSeguinte - t), 1)
   const achados = []
   for (const b of livres(antes).filter((x) => tamanho1080(x, antes) >= TITULO_MIN_PX)) {
     const g = livres(depois).find(
@@ -184,6 +184,42 @@ function tituloDigitado({ t, leitura, tSeguinte, seguinte }) {
     if (cursor || /[|▌█▍_]$/.test(b.texto)) {
       achados.push({ bloco: b, chave: `cursor ${b.texto.slice(0, 20)}`, nota: 'cursor ao lado de um texto do tamanho de título' })
     }
+  }
+  return achados
+}
+
+/**
+ * P1: barra fina, fora de cartão e de mídia, que cresce ao longo das amostras
+ * (pelo menos 3 leituras, 8 % da largura ou mais, quase sempre para a frente).
+ * O id da forma é o mesmo entre leituras (a extração guarda um por elemento).
+ */
+function barrasDeProgresso(amostras) {
+  /** @type {Map<number, Array<{ t: number, batida: number|null, forma: Forma }>>} */
+  const series = new Map()
+  for (const { t, batida, leitura } of amostras) {
+    for (const f of leitura.formas) {
+      if (!formaLivre(f) || f.h > 0.016 * Math.min(leitura.W, leitura.H) || f.w < 2 || !(f.alfa >= 0.2 || f.borda)) continue
+      series.set(f.id, [...(series.get(f.id) ?? []), { t, batida, forma: f }])
+    }
+  }
+  const achados = []
+  for (const [id, serie] of series) {
+    if (serie.length < 3) continue
+    const larguras = serie.map(({ forma }) => forma.x1 - forma.x0)
+    const passos = larguras.slice(1).map((w, i) => w - larguras[i])
+    const sobe = passos.filter((d) => d > 0.002).length
+    const desce = passos.filter((d) => d < -0.002).length
+    const menor = Math.min(...larguras)
+    const maior = Math.max(...larguras)
+    if (maior - menor < 0.08 || sobe < 2 || desce > Math.floor(sobe / 3)) continue
+    const ultima = serie.at(-1)
+    achados.push({
+      forma: ultima.forma,
+      texto: serie[0].forma.trecho,
+      chave: `barra ${id}`,
+      nota: `barra fina cresce de ${pct(menor)} a ${pct(maior)} da largura entre ${seg(serie[0].t)} e ${seg(ultima.t)}`,
+      instantes: serie.map(({ t, batida }) => ({ t, batida })),
+    })
   }
   return achados
 }
@@ -264,7 +300,7 @@ export const REGRAS_DO_SLIDE = [
     avaliar: ({ leitura }) =>
       livres(leitura)
         .filter((b) => b.caixaAlta && b.ls >= 0.05 && pequeno(b, leitura) && letras(b.texto) >= 2)
-        .map((bloco) => ({ bloco, nota: `espaçamento entre letras de ${decimal(bloco.ls)} em` })),
+        .map((bloco) => ({ bloco, nota: `espaçamento entre letras de ${num(bloco.ls)} em` })),
   },
   {
     // C4: metadado de produção na tela (BPM, FPS, resolução, timecode, REC, versão, ©).
@@ -315,6 +351,12 @@ export const REGRAS_DO_SLIDE = [
     id: 'T1',
     nome: 'título digitado letra a letra',
     avaliar: tituloDigitado,
+  },
+  {
+    // P1: barra de progresso (fina, crescendo ao longo do filme).
+    id: 'P1',
+    nome: 'barra de progresso',
+    avaliarFilme: barrasDeProgresso,
   },
 ]
 
