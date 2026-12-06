@@ -6,11 +6,10 @@
 // por pipe, processada quadro a quadro sem guardar a imagem. Alterada: o vídeo
 // é normalizado a 30 fps (o original lê na taxa do arquivo) e sem trecho
 // (`--range`) nem as estatísticas por ladrilho.
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { sondar } from './ffmpeg.mjs'
+import { lerQuadrosDoFfmpeg, sondar } from './ffmpeg.mjs'
 import { medidorDeMudanca, medirMovimento, quadroDeMovimento } from './movimento.mjs'
 import { quadrosDosCortes, relogioDoFilme } from './relogio.mjs'
 
@@ -32,33 +31,20 @@ export async function lerMovimento(arquivo) {
   if (!sonda.valido) throw new Error(`o vídeo não decodifica (${arquivo}): ${sonda.erro}`)
   const largura = LARGURA_MOVIMENTO
   const altura = alturaDoMovimento(sonda.largura, sonda.altura)
-  const tam = largura * altura
   const mudanca = medidorDeMudanca(largura, altura)
   const quadros = []
   let anterior = null
-  let pendente = Buffer.alloc(0)
-  const consumir = (luma) => {
-    quadros.push(quadroDeMovimento(quadros.length, FPS_MOVIMENTO, anterior ? mudanca(anterior, luma) : null))
-    anterior = Uint8Array.from(luma)
-  }
-  await new Promise((resolve, reject) => {
-    const filtro = `fps=${FPS_MOVIMENTO},scale=${largura}:${altura}:flags=area,format=gray`
-    const p = spawn('ffmpeg', ['-v', 'error', '-i', arquivo, '-an', '-sn', '-dn', '-vf', filtro, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { stdio: ['ignore', 'pipe', 'pipe'] })
-    let erro = ''
-    p.stdout.on('data', (pedaco) => {
-      pendente = pendente.length ? Buffer.concat([pendente, pedaco]) : pedaco
-      let i = 0
-      for (; i + tam <= pendente.length; i += tam) consumir(pendente.subarray(i, i + tam))
-      pendente = Buffer.from(pendente.subarray(i))
-    })
-    p.stderr.on('data', (b) => (erro = (erro + b).slice(-4000)))
-    p.on('error', reject)
-    p.on('close', (code) => {
-      if (code !== 0) reject(new Error(`o ffmpeg não decodificou ${arquivo}: ${erro.trim().split('\n').at(-1) ?? code}`))
-      else if (pendente.length || !quadros.length) reject(new Error(`a decodificação de ${arquivo} não fechou em quadros inteiros`))
-      else resolve()
-    })
+  const filtro = `fps=${FPS_MOVIMENTO},scale=${largura}:${altura}:flags=area,format=gray`
+  const { sobra } = await lerQuadrosDoFfmpeg({
+    arquivo,
+    args: ['-v', 'error', '-i', arquivo, '-an', '-sn', '-dn', '-vf', filtro, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    tamanho: largura * altura,
+    aoQuadro: (luma) => {
+      quadros.push(quadroDeMovimento(quadros.length, FPS_MOVIMENTO, anterior ? mudanca(anterior, luma) : null))
+      anterior = Uint8Array.from(luma)
+    },
   })
+  if (sobra || !quadros.length) throw new Error(`a decodificação de ${arquivo} não fechou em quadros inteiros`)
   return { fps: FPS_MOVIMENTO, duracao: sonda.duracao, quadros }
 }
 
