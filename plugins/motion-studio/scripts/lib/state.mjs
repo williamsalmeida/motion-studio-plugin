@@ -129,9 +129,14 @@ export function pendencias(estado) {
 /**
  * Aprova um portão. Exige as aprovações anteriores, as decisões do usuário da
  * fase e a nota com as palavras do usuário (é a prova do ok).
+ * O animatic exige também a verificação de revisão: em cada formato do filme, a
+ * marca dos fontes igual à verificada e cada medição que bloqueia `ok` ou
+ * liberada. Quem calcula `marcasAtuais` ({ <fmt>: sha1 dos fontes }) é o CLI.
+ * @param {Producao} estado
+ * @param {{ fase: string, nota?: string, em: string, marcasAtuais?: Record<string, string|null> }} opcoes
  * @returns {Producao}
  */
-export function aprovar(estado, { fase, nota, em }) {
+export function aprovar(estado, { fase, nota, em, marcasAtuais }) {
   const def = fasePorId(fase)
   const ordem = fasesDo(estado.narrado)
   if (!def || !ordem.includes(def)) throw new ErroProducao(`fase "${fase}" não existe neste filme (${ordem.map((f) => f.id).join(' → ')})`)
@@ -141,6 +146,10 @@ export function aprovar(estado, { fase, nota, em }) {
   if (antes.length) throw new ErroProducao(`antes de "${fase}" falta aprovar: ${antes.map((f) => f.id).join(', ')}`)
   const faltam = decisoesDa(fase, estado.narrado).filter((d) => !estado.decisoes[d.chave])
   if (faltam.length) throw new ErroProducao(`faltam decisões do usuário em "${fase}": ${faltam.map((d) => `${d.chave} (${d.pergunta})`).join('; ')}`)
+  if (fase === 'animatic') {
+    const pend = pendenciasDeVerificacao(estado, { modo: 'revisao', marcasAtuais: marcasAtuais ?? {} })
+    if (pend.length) throw new ErroProducao(`aprovar animatic recusado: ${mensagemDeRecusa(estado.filme, 'revisao', pend)}`)
+  }
   return { ...estado, aprovacoes: { ...estado.aprovacoes, [fase]: { em, nota: nota.trim() } } }
 }
 

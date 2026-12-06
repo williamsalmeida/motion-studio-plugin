@@ -33,6 +33,14 @@ export const BLOQUEANTES = ['video', 'vazios', 'final']
 /** Onde está cada modo, para as mensagens. */
 const NOME_DO_MODO = { revisao: 'de revisão', final: 'final' }
 const COMANDO_DO_MODO = { revisao: (id) => `motion-check ${id}`, final: (id) => `motion-check ${id} --final` }
+/**
+ * O que mudou quando a marca não bate. Na revisão, a marca é o sha1 dos fontes
+ * do filme (films/<id>/ e assets/<id>/); no final, o sha1 do arquivo entregue.
+ */
+const MUDOU_DEPOIS = {
+  revisao: () => 'os arquivos do filme mudaram depois da verificação',
+  final: (f) => `o arquivo mudou depois da verificação (${f.arquivo} foi refeito)`,
+}
 
 /**
  * @typedef {import('./check/resultado.mjs').Estado} Estado
@@ -100,7 +108,7 @@ export function pendenciasDeVerificacao(estado, { modo, marcasAtuais }) {
       continue
     }
     if (atual !== f.marca) {
-      pend.push(`${fmt}: o arquivo mudou depois da verificação (${f.arquivo} foi refeito); verifique de novo`)
+      pend.push(`${fmt}: ${MUDOU_DEPOIS[modo](f)}; verifique de novo`)
       continue
     }
     for (const nome of BLOQUEANTES) {

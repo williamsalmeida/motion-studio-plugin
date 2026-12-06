@@ -8,6 +8,7 @@ import { describe, test } from 'node:test'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
+import { aprovarFase } from './apoio/producao.mjs'
 import { liberar, linhasDasVerificacoes, registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-12-06 10:00'
@@ -16,7 +17,7 @@ const OUTRA = 'b'.repeat(40)
 
 const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), estado)
 const animaticAprovado = () =>
-  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
+  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
 
 const ok = { estado: 'ok', resumo: 'ok' }
 const falha = (resumo = 'trecho chapado') => ({ estado: 'falha', resumo })
@@ -46,7 +47,7 @@ describe('liberar', () => {
 
   test('recusa sem verificação registrada do modo', () => {
     assert.throws(() => liberar(animaticAprovado(), { modo: 'final', medicao: 'vazios', nota: NOTA, em: EM }), /não há verificação final registrada[\s\S]*motion-check teste --final/)
-    const soFinal = verificar(animaticAprovado(), { '16x9': formato('16x9', { medicoes: { vazios: falha() } }) })
+    const soFinal = verificar({ ...animaticAprovado(), verificacoes: {} }, { '16x9': formato('16x9', { medicoes: { vazios: falha() } }) })
     assert.throws(() => liberar(soFinal, { modo: 'revisao', medicao: 'vazios', nota: NOTA, em: EM }), /não há verificação de revisão registrada/)
   })
 

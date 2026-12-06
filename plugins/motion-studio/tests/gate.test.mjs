@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovarFase } from './apoio/producao.mjs'
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { decidirPortao, filmeDo } from '../scripts/hooks/gate.mjs'
 
@@ -21,7 +22,7 @@ function estudio(aprovadas = []) {
   let e = criarProducao({ id: 'demo', em: EM })
   for (const fase of aprovadas) {
     for (const d of decisoesDa(fase, false)) e = decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : 'x', em: EM })
-    e = aprovar(e, { fase, nota: 'ok', em: EM })
+    e = aprovarFase(e, { fase, nota: 'ok', em: EM })
   }
   salvarProducao(dir, e)
   return dir

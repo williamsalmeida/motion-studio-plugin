@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { abrirRodada, aprovar, concluir, criarProducao, decidir, ErroProducao, faseAtual, pendencias, portao, relatorio } from '../scripts/lib/state.mjs'
+import { aprovarFase } from './apoio/producao.mjs'
 import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-10-19 10:00'
@@ -15,7 +16,7 @@ const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, 
 function avancar(estado, ate) {
   let e = estado
   for (const fase of ['briefing', 'roteiro', 'estilo', ...(e.narrado ? ['voz'] : []), 'animatic']) {
-    e = aprovar(responder(e, fase), { fase, nota: 'ok', em: EM })
+    e = aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM })
     if (fase === ate) return e
   }
   return e

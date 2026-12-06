@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovarFase } from './apoio/producao.mjs'
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
 const run = (bin, args, cwd, env = process.env) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8', env })
@@ -34,7 +35,7 @@ function estudio({ formatos = { '16x9': { W, H } }, timeline } = {}) {
     timeline ?? `export const FPS = ${FPS}\nexport const DURATION = ${DUR}\nexport const FORMATS = ${JSON.stringify(formatos)}\n`,
   )
   const responder = (e, fase) => decisoesDa(fase, false).reduce((x, d) => decidir(x, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), e)
-  const estado = ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
+  const estado = ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
   salvarProducao(dir, estado)
   fs.mkdirSync(path.join(dir, 'out', 'demo'), { recursive: true })
   return dir
@@ -165,10 +166,11 @@ describe('motion-check --final', { skip }, () => {
   test('mede todos os formatos da timeline; com um só verificado, concluir render recusa', () => {
     const dir = estudio({ formatos: { '16x9': { W, H }, '9x16': { W: H, H: W } } })
     gerar(mp4(dir, '16x9'))
+    const antes = producao(dir)
     const faltando = check(dir)
     assert.equal(faltando.status, 2, 'arquivo de um formato faltando é erro de uso')
     assert.match(faltando.stderr, /demo-9x16\.mp4/)
-    assert.equal(producao(dir).verificacoes, undefined, 'nada gravado')
+    assert.deepEqual(producao(dir), antes, 'nada gravado')
 
     assert.equal(check(dir, '--fmt', '16x9').status, 0)
     const c = run('motion-production', ['concluir', 'demo', 'render'], dir)
@@ -279,26 +281,29 @@ describe('motion-production liberar', { skip }, () => {
 describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada', () => {
   test('sem ffmpeg: mostra o comando de instalação', () => {
     const dir = estudio()
+    const antes = producao(dir)
     fs.writeFileSync(mp4(dir), 'qualquer coisa')
     const r = run('motion-check', ['demo', '--final'], dir, { ...process.env, PATH: path.join(dir, 'sem-bin') })
     assert.equal(r.status, 2, r.stdout + r.stderr)
     assert.match(r.stderr, /ffmpeg/)
     assert.match(r.stderr, /brew install ffmpeg|apt-get install -y ffmpeg|motion-setup/)
-    assert.equal(producao(dir).verificacoes, undefined)
+    assert.deepEqual(producao(dir), antes)
   })
 
   test('render final ainda não existe: diz como renderizar', { skip }, () => {
     const dir = estudio()
+    const antes = producao(dir)
     const r = check(dir)
     assert.equal(r.status, 2)
     assert.match(r.stderr, /out\/demo\/demo-16x9\.mp4/)
     assert.match(r.stderr, /render\.mjs video/)
-    assert.equal(producao(dir).verificacoes, undefined)
+    assert.deepEqual(producao(dir), antes)
   })
 
   test('filme sem registro de produção, formato desconhecido ou sem --final', { skip }, () => {
     const dir = estudio()
     gerar(mp4(dir))
+    const antes = producao(dir)
     assert.equal(run('motion-check', ['outro', '--final'], dir).status, 2)
     const fmt = check(dir, '--fmt', '4x3')
     assert.equal(fmt.status, 2)
@@ -307,6 +312,6 @@ describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada
     assert.equal(semModo.status, 2)
     assert.match(semModo.stderr, /--final/)
     assert.equal(run('motion-check', [], dir).status, 2)
-    assert.equal(producao(dir).verificacoes, undefined)
+    assert.deepEqual(producao(dir), antes)
   })
 })

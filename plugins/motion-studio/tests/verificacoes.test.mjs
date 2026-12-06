@@ -8,6 +8,7 @@ import { describe, test } from 'node:test'
 
 import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
+import { aprovarFase } from './apoio/producao.mjs'
 import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-12-06 10:00'
@@ -16,7 +17,7 @@ const OUTRA = 'b'.repeat(40)
 
 const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), estado)
 const animaticAprovado = () =>
-  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
+  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
 
 const ok = (resumo = 'ok') => ({ estado: 'ok', resumo })
 /** Resultado de um formato no modo final; `medicoes` sobrescreve as três que bloqueiam. */
@@ -32,7 +33,7 @@ describe('registrarVerificacao', () => {
   test('grava a verificação por modo sem mutar o estado', () => {
     const e = animaticAprovado()
     const v = verificar(e, { '16x9': formato('16x9') })
-    assert.equal(e.verificacoes, undefined)
+    assert.equal(e.verificacoes.final, undefined)
     assert.deepEqual(v.verificacoes.final.formatos['16x9'].medicoes.video, ok())
     assert.equal(v.verificacoes.final.em, EM)
     assert.equal(v.verificacoes.final.perfil, 'filme')
