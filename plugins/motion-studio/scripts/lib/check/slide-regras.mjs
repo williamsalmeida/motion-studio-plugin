@@ -14,12 +14,17 @@
 // - Um achado aponta um `bloco` (texto) ou uma `forma`, ou traz `texto` e
 //   `caixa` prontos. Achados da mesma regra com a mesma `chave` (padrão: o
 //   texto) viram um só, com todos os instantes.
-// - Isenção: texto de legenda, da UI do produto (`data-ui`) ou de um cartão
-//   (superfície) não entra nas regras de rótulo e de layout. Use `livres(leitura)`.
+// - Isenção: texto e formas de legenda, da UI do produto (`data-ui`) ou de um
+//   cartão (superfície) não entram nas regras de rótulo e de layout (C, D, P, T).
+//   Use `livres(leitura)` para os blocos e `formaLivre(forma)` para as formas.
+//   O cartão de UI genérico (V5) olha justamente dentro dos cartões e da UI
+//   redesenhada; só a captura (`data-ui="captured"`) e a legenda ficam de fora.
 //
 // Unidades (as do original): coordenadas em fração do quadro (0–1), `fs` em
 // fração da altura. O tamanho de texto do estúdio é em pixels de um quadro de
-// 1080 p (lado curto): `tamanho1080(bloco, leitura)`.
+// 1080 p (lado curto): `tamanho1080(bloco, leitura)`. Pequeno é abaixo de
+// 56 px (C1, C2, C4 versão, C5, C6, C7); título, 54 px ou mais (C7, D1, T1);
+// contador e metadado, até 64,8 px (C3, C4).
 
 import { num, seg } from './resultado.mjs'
 
@@ -90,7 +95,7 @@ const ZINC = [
   [0x52, 0x52, 0x5b],
 ]
 
-/** C3: maior tamanho de um contador (0,06 da altura no original = 64,8 px em 1080 p). */
+/** C3 e C4: maior tamanho de um contador ou metadado (0,06 da altura no original = 64,8 px em 1080 p). */
 const CONTADOR_MAX_PX = 0.06 * 1080
 
 /** Título: 5 % da altura de um quadro de 1080 p (54 px) ou mais, como no original. */
@@ -98,7 +103,6 @@ const TITULO_MIN_PX = 0.05 * 1080
 
 /** Quantas letras o texto tem (com acento). */
 const letras = (texto) => texto.replace(/[^\p{L}]/gu, '').length
-
 
 /** Fração como porcentagem inteira ("62 %"). */
 const pct = (v) => `${Math.round(v * 100)} %`
@@ -140,17 +144,18 @@ function layoutDeSlide({ leitura, seguinte }) {
     return tamanho1080(b, leitura) >= TITULO_MIN_PX && b.fs >= 0.85 * maior && b.x0 >= 0.02 && b.x0 < 0.2 && b.x1 < 0.78 && b.alinhamento !== 'center' && Math.abs(cx - 0.5) > 0.06 && estavel(b, seguinte)
   })
   return titulos.map((titulo) => {
-    const evidencias = []
     const sub = soltos.find((c) => c !== titulo && c.fs >= 0.02 && c.fs <= 0.6 * titulo.fs && c.y0 - titulo.y1 > -0.005 && c.y0 - titulo.y1 < 0.08 && Math.abs(c.x0 - titulo.x0) < 0.03)
-    if (sub) evidencias.push(`subtítulo "${sub.texto.slice(0, 30)}"`)
     const linha = sobre.find((par) => par.titulo === titulo)?.linha
-    if (linha) evidencias.push(`linha sobre o título "${linha.texto.slice(0, 30)}"`)
     const aDireita = leitura.formas.find((f) => {
       const area = (f.x1 - f.x0) * (f.y1 - f.y0)
       return (f.midia || f.propriaSuperficie) && f.marca !== 'legenda' && area >= 0.04 && area <= 0.7 && centro(f).cx > 0.5 && f.x0 > titulo.x1 - 0.05 && f.y1 > titulo.y0 && f.y0 < titulo.y1 + 0.2
     })
-    if (aDireita) evidencias.push(`${aDireita.midia ? 'mídia' : 'cartão'} à direita ${aDireita.trecho}`)
-    if (titulo.linhas >= 2) evidencias.push(`${titulo.linhas} linhas`)
+    const evidencias = [
+      sub && `subtítulo "${sub.texto.slice(0, 30)}"`,
+      linha && `linha sobre o título "${linha.texto.slice(0, 30)}"`,
+      aDireita && `${aDireita.midia ? 'mídia' : 'cartão'} à direita ${aDireita.trecho}`,
+      titulo.linhas >= 2 && `${titulo.linhas} linhas`,
+    ].filter(Boolean)
     const nota = evidencias.length
       ? `título à esquerda com ${evidencias.join(', ')}`
       : 'título à esquerda numa linha só (só passa como frase partida, por menos de ~1,2 s)'

@@ -66,8 +66,10 @@ export function resultadoDoSlide({ achados, amostras, isentos }) {
   return resultado('aviso', resumo, {
     numeros,
     comoResolver:
-      'indicativo, não bloqueia: olhe os quadros apontados. Rótulo de canto e contador de capítulo são moldura de página; ' +
-      'troque por movimento ou tire. Texto da UI do produto vai dentro de um elemento com data-ui.',
+      'indicativo, não bloqueia: olhe os quadros apontados (a nota de cada achado, no relatório, diz o porquê). ' +
+      'Rótulos, contadores, metadados, barras de borda e de progresso são moldura de página: troque por movimento ou tire. ' +
+      'Título à esquerda com cartão ao lado e texto digitado letra a letra são layout de slide: componha em cena. ' +
+      'Texto da UI do produto vai dentro de um elemento com data-ui (data-ui="captured" para captura real).',
   })
 }
 

@@ -36,7 +36,7 @@ código, como as licenças pedem.
 | `final.mjs` | `scripts/look.py`, gate G3 (tempo parado no fim) |
 | `ffmpeg.mjs` | `scripts/look.py`, `probe()`, a decodificação por pipe e a leitura do `ebur128` |
 | `slide-pagina.mjs` | `scripts/lint.mjs`, `window.__lintScan()`: blocos de texto, formas e superfícies lidos do DOM |
-| `slide-regras.mjs` | `scripts/lint.mjs`, `evalSample()`: as regras C1 (rótulo de canto) e C3 (contador de capítulo), a leitura estável e a junção dos achados (`addHit`) |
+| `slide-regras.mjs` | `scripts/lint.mjs`, `evalSample()`, `evalTyping()` e a série de barras do `main`: as regras C1–C7, D1, P1, T1 e V5 (com os sinais de V1–V4), a leitura estável e a junção dos achados (`addHit`) |
 | `slide.mjs` | `scripts/lint.mjs`, a amostragem com leitura dupla (t e t + 0,1 s) |
 | `navegador.mjs` | o servidor estático do `render.mjs` do kit (do estúdio, não do motionmaxxing) |
 
@@ -80,19 +80,33 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
   (entre 12 e 36). A segunda leitura (0,1 s depois, ou antes no fim) é a do
   original.
 - **Tamanho de texto:** "pequeno" é abaixo de 56 px num quadro de 1080 p,
-  medido no lado curto (vale para 16:9 e 9:16), no lugar de 4 % da altura.
-  O contador de capítulo mantém o teto do original (6 % da altura de um
-  quadro de 1080 p, 64,8 px), e o "01" solto exige texto pequeno.
+  medido no lado curto (vale para 16:9 e 9:16), no lugar de 4 % da altura
+  (C1, C5, C7) e de 4,5 % (C2, a linha de rótulos do C6 e a versão do C4).
+  O contador de capítulo e o metadado de produção mantêm o teto do original
+  (6 % da altura de um quadro de 1080 p, 64,8 px), e o "01" solto exige texto
+  pequeno. Título continua a partir de 5 % da altura (54 px em 1080 p).
+- **Medidas em pixels:** as que o original fixava para 1920×1080 (o fio de
+  até 4 px do C6, a largura do cursor do T1, a altura da barra do P1 e o
+  tamanho do ponto de status) escalam pelo lado curto do quadro real.
 - **Português:** o contador de capítulo também reconhece capítulo, cena, ato,
   passo, parte, etapa, episódio, filme, tomada, compasso e batida, e aceita
-  letras acentuadas onde o original pedia `[A-Za-z]`.
+  letras acentuadas onde o original pedia `[A-Za-z]`. O metadado aceita
+  "QUADRO n" além de "FRAME n"; a saudação aceita bom dia, boa tarde, boa
+  noite, bem-vindo de volta e oi/olá com exclamação; a linha rótulo · valor
+  aceita letras acentuadas e "R$".
+- **V1–V4 como sinais:** saudação, rótulo · valor, ponto de status e cinza
+  zinc não são achados próprios, só os sinais do cartão de UI genérico (V5),
+  que aparece quando o mesmo cartão (ou a página) junta dois ou mais.
+- **Severidade:** o original separa FAIL de WARN dentro de D1 (título à
+  esquerda com ou sem evidência) e de T1 (crescimento ou só cursor). Aqui
+  tudo é indicativo, e a nota do achado diz qual caso é.
 - **Isenções:** além do `data-ui` e dos cartões do original, a legenda
   (`data-legenda`, que o kit põe nas legendas) conta como superfície e fica
-  fora das regras de rótulo e layout.
+  fora das regras de rótulo e layout, inclusive das formas (barras, cursor,
+  barra de progresso) e dos sinais do cartão de UI genérico.
 - **Saída:** tudo é indicativo (estado `aviso`, nunca bloqueia); cada achado
   traz a regra, os instantes em segundos e batidas, o texto, a caixa e a
-  posição no quadro em palavras. As demais regras (C2, C4–C7, D1, P1, T1,
-  V1–V5) ainda não foram portadas.
+  posição no quadro em palavras, com a nota do original traduzida.
 
 ## cinetic (MIT)
 
