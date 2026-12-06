@@ -102,50 +102,51 @@ export function lerQuadro() {
     return null
   }
 
-  const blocos = []
-  const formas = []
-  const superficies = []
-
-  // ---- blocos de texto: nós de texto visíveis agrupados pelo ancestral de bloco mais próximo
-  const grupos = new Map()
-  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-    const p = n.parentElement
-    if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(p.tagName)) continue
-    const txt = n.textContent.replace(/\s+/g, ' ').trim()
-    if (!txt) continue
-    if (escondido(p) || cs(p).visibility === 'hidden' || opacidade(p) < 0.05) continue
-    const rg = document.createRange()
-    rg.selectNodeContents(n)
-    const rs = [...rg.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5)
-    if (!rs.length) continue
-    let x0 = 1e9
-    let y0 = 1e9
-    let x1 = -1e9
-    let y1 = -1e9
-    for (const q of rs) {
-      x0 = Math.min(x0, q.left)
-      y0 = Math.min(y0, q.top)
-      x1 = Math.max(x1, q.right)
-      y1 = Math.max(y1, q.bottom)
+  // Nós de texto visíveis agrupados pelo ancestral de bloco mais próximo.
+  function agruparTextos() {
+    const grupos = new Map()
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const p = n.parentElement
+      if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(p.tagName)) continue
+      const txt = n.textContent.replace(/\s+/g, ' ').trim()
+      if (!txt) continue
+      if (escondido(p) || cs(p).visibility === 'hidden' || opacidade(p) < 0.05) continue
+      const rg = document.createRange()
+      rg.selectNodeContents(n)
+      const rs = [...rg.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5)
+      if (!rs.length) continue
+      let x0 = 1e9
+      let y0 = 1e9
+      let x1 = -1e9
+      let y1 = -1e9
+      for (const q of rs) {
+        x0 = Math.min(x0, q.left)
+        y0 = Math.min(y0, q.top)
+        x1 = Math.max(x1, q.right)
+        y1 = Math.max(y1, q.bottom)
+      }
+      if (x1 < 0 || x0 > W || y1 < 0 || y0 > H) continue
+      if (fracaoVisivel(p, { left: x0, top: y0, right: x1, bottom: y1 }) < 0.5) continue
+      let c = p
+      while (c.parentElement && c !== document.body && /^(inline|contents)/.test(cs(c).display)) c = c.parentElement
+      const g = grupos.get(c) ?? { partes: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, topos: new Set(), maior: null }
+      g.partes.push(txt)
+      g.x0 = Math.min(g.x0, x0)
+      g.y0 = Math.min(g.y0, y0)
+      g.x1 = Math.max(g.x1, x1)
+      g.y1 = Math.max(g.y1, y1)
+      for (const q of rs) g.topos.add(Math.round(q.top / 4))
+      if (!g.maior || txt.length > g.maior.len) g.maior = { len: txt.length, p }
+      grupos.set(c, g)
     }
-    if (x1 < 0 || x0 > W || y1 < 0 || y0 > H) continue
-    if (fracaoVisivel(p, { left: x0, top: y0, right: x1, bottom: y1 }) < 0.5) continue
-    let c = p
-    while (c.parentElement && c !== document.body && /^(inline|contents)/.test(cs(c).display)) c = c.parentElement
-    const g = grupos.get(c) ?? { partes: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, topos: new Set(), maior: null }
-    g.partes.push(txt)
-    g.x0 = Math.min(g.x0, x0)
-    g.y0 = Math.min(g.y0, y0)
-    g.x1 = Math.max(g.x1, x1)
-    g.y1 = Math.max(g.y1, y1)
-    for (const q of rs) g.topos.add(Math.round(q.top / 4))
-    if (!g.maior || txt.length > g.maior.len) g.maior = { len: txt.length, p }
-    grupos.set(c, g)
+    return grupos
   }
-  for (const [c, g] of grupos) {
+
+  // Um bloco de texto da leitura a partir de um grupo (null se o texto some depois de limpo).
+  function blocoDe(c, g) {
     const texto = g.partes.join(' ').replace(/\s+([.,;:!?])/g, '$1').trim()
-    if (!texto) continue
+    if (!texto) return null
     const p = g.maior.p
     const s = cs(p)
     const fonte = parseFloat(s.fontSize) || 16
@@ -153,7 +154,7 @@ export function lerQuadro() {
     const letras = texto.replace(/[^\p{L}]/gu, '')
     const sf = superficieDe(c)
     const cor = rgba(s.color)
-    blocos.push({
+    return {
       id: id(c),
       texto: texto.slice(0, 120),
       x0: g.x0 / W,
@@ -172,54 +173,62 @@ export function lerQuadro() {
       capturada: Boolean(sf?.closest('[data-ui="captured"]')),
       marca: marcaDe(c),
       trecho: trecho(c, texto),
-    })
+    }
   }
 
-  // ---- formas: caixas com fundo ou borda, mídia, pontos
-  for (const e of document.body.querySelectorAll('*')) {
-    const tag = e.tagName.toLowerCase()
-    if (e.closest('svg') && tag !== 'svg') continue
-    if (/^(script|style|noscript|template|br|source|track|link|meta)$/.test(tag)) continue
-    if (escondido(e)) continue
-    const s = cs(e)
-    if (s.visibility === 'hidden' && !/^(svg|img|video|canvas)$/.test(tag)) continue
-    const r = e.getBoundingClientRect()
-    if (r.width < 1 || r.height < 1 || r.right < 0 || r.left > W || r.bottom < 0 || r.top > H) continue
-    const op = opacidade(e)
-    if (op < 0.05) continue
-    const fundo = rgba(s.backgroundColor)
-    const midia = /^(img|video|canvas|svg|picture|iframe)$/.test(tag) || Boolean(s.backgroundImage && /url\(/.test(s.backgroundImage))
-    const bordas = [s.borderTopWidth, s.borderBottomWidth].map((v) => parseFloat(v) || 0)
-    const preenchida = fundo[3] * op >= 0.05 || Boolean(s.backgroundImage && s.backgroundImage !== 'none')
-    const borda = (bordas[0] >= 1 || bordas[1] >= 1) && rgba(s.borderTopColor)[3] > 0.05
-    if (!preenchida && !midia && !borda) continue
-    const rad = s.borderTopLeftRadius || '0px'
-    const raio = rad.endsWith('%') ? parseFloat(rad) : (parseFloat(rad) / Math.max(1, Math.min(r.width, r.height))) * 100
-    const sf = superficieDe(e.parentElement || e)
-    const propria = ehSuperficie(e)
-    formas.push({
-      id: id(e),
-      tag,
-      trecho: trecho(e),
-      x0: r.left / W,
-      y0: r.top / H,
-      x1: r.right / W,
-      y1: r.bottom / H,
-      w: r.width,
-      h: r.height,
-      preenchida,
-      alfa: Number((fundo[3] * op).toFixed(2)),
-      fundo: fundo.slice(0, 3).map(Math.round),
-      borda,
-      midia,
-      raioPct: Math.round(raio),
-      superficie: sf ? id(sf) : 0,
-      propriaSuperficie: propria,
-      marca: marcaDe(e),
-    })
-    if (propria) superficies.push({ id: id(e), x0: r.left / W, y0: r.top / H, x1: r.right / W, y1: r.bottom / H })
-    if (formas.length > 2500) break
+  // Formas: caixas com fundo ou borda, mídia, pontos; e as superfícies entre elas.
+  function lerFormas() {
+    const formas = []
+    const superficies = []
+    for (const e of document.body.querySelectorAll('*')) {
+      const tag = e.tagName.toLowerCase()
+      if (e.closest('svg') && tag !== 'svg') continue
+      if (/^(script|style|noscript|template|br|source|track|link|meta)$/.test(tag)) continue
+      if (escondido(e)) continue
+      const s = cs(e)
+      if (s.visibility === 'hidden' && !/^(svg|img|video|canvas)$/.test(tag)) continue
+      const r = e.getBoundingClientRect()
+      if (r.width < 1 || r.height < 1 || r.right < 0 || r.left > W || r.bottom < 0 || r.top > H) continue
+      const op = opacidade(e)
+      if (op < 0.05) continue
+      const fundo = rgba(s.backgroundColor)
+      const midia = /^(img|video|canvas|svg|picture|iframe)$/.test(tag) || Boolean(s.backgroundImage && /url\(/.test(s.backgroundImage))
+      const bordas = [s.borderTopWidth, s.borderBottomWidth].map((v) => parseFloat(v) || 0)
+      const preenchida = fundo[3] * op >= 0.05 || Boolean(s.backgroundImage && s.backgroundImage !== 'none')
+      const borda = (bordas[0] >= 1 || bordas[1] >= 1) && rgba(s.borderTopColor)[3] > 0.05
+      if (!preenchida && !midia && !borda) continue
+      const rad = s.borderTopLeftRadius || '0px'
+      const raio = rad.endsWith('%') ? parseFloat(rad) : (parseFloat(rad) / Math.max(1, Math.min(r.width, r.height))) * 100
+      const sf = superficieDe(e.parentElement || e)
+      const propria = ehSuperficie(e)
+      formas.push({
+        id: id(e),
+        tag,
+        trecho: trecho(e),
+        x0: r.left / W,
+        y0: r.top / H,
+        x1: r.right / W,
+        y1: r.bottom / H,
+        w: r.width,
+        h: r.height,
+        preenchida,
+        alfa: Number((fundo[3] * op).toFixed(2)),
+        fundo: fundo.slice(0, 3).map(Math.round),
+        borda,
+        midia,
+        raioPct: Math.round(raio),
+        superficie: sf ? id(sf) : 0,
+        propriaSuperficie: propria,
+        marca: marcaDe(e),
+      })
+      if (propria) superficies.push({ id: id(e), x0: r.left / W, y0: r.top / H, x1: r.right / W, y1: r.bottom / H })
+      if (formas.length > 2500) break
+    }
+    return { formas, superficies }
   }
+
+  const blocos = [...agruparTextos()].map(([c, g]) => blocoDe(c, g)).filter(Boolean)
+  const { formas, superficies } = lerFormas()
   return { W, H, blocos, formas, superficies }
 }
 
