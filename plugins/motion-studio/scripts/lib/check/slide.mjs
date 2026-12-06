@@ -5,7 +5,13 @@
 // Amostragem: um instante por batida, no meio dela (no máximo MAX_AMOSTRAS,
 // espalhadas pelo filme inteiro), e uma segunda leitura 0,1 s depois (no fim
 // do filme, 0,1 s antes) para separar o parado do que se move ou cresce.
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { abrirNavegador, servirEstudio } from './navegador.mjs'
 import { resultado, seg } from './resultado.mjs'
+import { lerAmostras } from './slide-pagina.mjs'
+import { avaliarSlide } from './slide-regras.mjs'
 
 /** Limite de amostras num filme longo. */
 export const MAX_AMOSTRAS = 48
@@ -63,4 +69,41 @@ export function resultadoDoSlide({ achados, amostras, isentos }) {
       'indicativo, não bloqueia: olhe os quadros apontados. Rótulo de canto e contador de capítulo são moldura de página; ' +
       'troque por movimento ou tire. Texto da UI do produto vai dentro de um elemento com data-ui.',
   })
+}
+
+/** Leituras de texto isento (legenda, UI do produto) nas amostras, para o relatório. */
+const contarIsentos = (amostras) => {
+  const marcas = amostras.flatMap((a) => a.leitura.blocos.map((b) => b.marca))
+  return { legenda: marcas.filter((m) => m === 'legenda').length, ui: marcas.filter((m) => m === 'ui').length }
+}
+
+/**
+ * Mede um formato: abre a página do filme no Chromium do Playwright do
+ * estúdio, lê as amostras e aplica as regras. Sem Playwright ou sem a página
+ * (contrato do kit: films/<id>/index.html com window.seek e window.__ready),
+ * sai `nao-mediu` com o motivo. Erros da página lançam (o medidor da revisão
+ * os registra como `nao-mediu`).
+ * @param {import('./revisao.mjs').ContextoDaRevisao} ctx
+ * @returns {Promise<import('./resultado.mjs').Resultado>}
+ */
+export async function medirSlide({ estudio, id, fmt, timeline }) {
+  const pagina = path.join('films', id, 'index.html')
+  if (!fs.existsSync(path.join(estudio, pagina))) {
+    return resultado('nao-mediu', `${pagina.split(path.sep).join('/')} não existe (o slide lê a página do filme, com window.seek(t))`, {
+      comoResolver: 'filme sem a página do kit (antigo ou de outra técnica): olhe os quadros à procura de cara de slide.',
+    })
+  }
+  const nav = await abrirNavegador(estudio)
+  if (!nav.ok) return resultado('nao-mediu', nav.motivo, { comoResolver: nav.comoResolver })
+  const servidor = await servirEstudio(estudio)
+  try {
+    const BEAT = timeline.modulo.BEAT
+    const instantes = instantesDoSlide({ duracao: timeline.duracao, batida: typeof BEAT === 'number' && BEAT > 0 ? BEAT : null })
+    const { W, H } = timeline.formatos[fmt]
+    const amostras = await lerAmostras({ navegador: nav.navegador, base: servidor.base, id, fmt, W, H, instantes })
+    return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras) })
+  } finally {
+    await nav.navegador.close()
+    await servidor.fechar()
+  }
 }

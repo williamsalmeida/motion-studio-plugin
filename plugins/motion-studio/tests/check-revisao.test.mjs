@@ -113,8 +113,8 @@ describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
     const f = v.formatos['16x9']
     assert.equal(f.marca, await marcaDosFontes(dir, 'demo'))
     assert.equal(f.arquivo, 'out/demo/previews/check-16x9.mp4')
-    assert.deepEqual(Object.keys(f.medicoes).sort(), ['final', 'vazios', 'video'])
-    assert.ok(Object.values(f.medicoes).every((m) => ['ok', 'aviso'].includes(m.estado)), JSON.stringify(f.medicoes))
+    assert.deepEqual(Object.keys(f.medicoes).sort(), ['final', 'slide', 'vazios', 'video'])
+    assert.ok(['video', 'vazios', 'final'].map((n) => f.medicoes[n]).every((m) => ['ok', 'aviso'].includes(m.estado)), JSON.stringify(f.medicoes))
     assert.equal(f.relatorio, 'out/demo/check/revisao-16x9.json')
     const rel = JSON.parse(fs.readFileSync(path.join(dir, f.relatorio), 'utf8'))
     assert.equal(rel.modo, 'revisao')
