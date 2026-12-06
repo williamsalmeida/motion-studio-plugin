@@ -84,28 +84,38 @@ const contarIsentos = (amostras) => {
  * estúdio, lê as amostras e aplica as regras. Sem Playwright ou sem a página
  * (contrato do kit: films/<id>/index.html com window.seek e window.__ready),
  * sai `nao-mediu` com o motivo. Erros da página lançam (o medidor da revisão
- * os registra como `nao-mediu`).
+ * os registra como `nao-mediu`). O navegador fecha em qualquer caso.
  * @param {import('./revisao.mjs').ContextoDaRevisao} ctx
+ * @param {{ abrirNavegador?: typeof abrirNavegador, servirEstudio?: typeof servirEstudio }} [ambiente] troca o navegador e o servidor (testes)
  * @returns {Promise<import('./resultado.mjs').Resultado>}
  */
-export async function medirSlide({ estudio, id, fmt, timeline }) {
+export async function medirSlide({ estudio, id, fmt, timeline }, ambiente = {}) {
+  const { abrirNavegador: abrir = abrirNavegador, servirEstudio: servir = servirEstudio } = ambiente
   const pagina = path.join('films', id, 'index.html')
   if (!fs.existsSync(path.join(estudio, pagina))) {
     return resultado('nao-mediu', `${pagina.split(path.sep).join('/')} não existe (o slide lê a página do filme, com window.seek(t))`, {
       comoResolver: 'filme sem a página do kit (antigo ou de outra técnica): olhe os quadros à procura de cara de slide.',
     })
   }
-  const nav = await abrirNavegador(estudio)
+  const nav = await abrir(estudio)
   if (!nav.ok) return resultado('nao-mediu', nav.motivo, { comoResolver: nav.comoResolver })
-  const servidor = await servirEstudio(estudio)
   try {
-    const BEAT = timeline.modulo.BEAT
-    const instantes = instantesDoSlide({ duracao: timeline.duracao, batida: typeof BEAT === 'number' && BEAT > 0 ? BEAT : null })
-    const { W, H } = timeline.formatos[fmt]
-    const amostras = await lerAmostras({ navegador: nav.navegador, base: servidor.base, id, fmt, W, H, instantes })
-    return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras) })
+    const servidor = await servir(estudio)
+    try {
+      return await lerEAvaliar({ navegador: nav.navegador, base: servidor.base, id, fmt, timeline })
+    } finally {
+      await servidor.fechar()
+    }
   } finally {
     await nav.navegador.close()
-    await servidor.fechar()
   }
+}
+
+/** Lê as amostras de um formato na página servida e aplica as regras. */
+async function lerEAvaliar({ navegador, base, id, fmt, timeline }) {
+  const BEAT = timeline.modulo.BEAT
+  const instantes = instantesDoSlide({ duracao: timeline.duracao, batida: typeof BEAT === 'number' && BEAT > 0 ? BEAT : null })
+  const { W, H } = timeline.formatos[fmt]
+  const amostras = await lerAmostras({ navegador, base, id, fmt, W, H, instantes })
+  return resultadoDoSlide({ achados: avaliarSlide(amostras), amostras: amostras.length, isentos: contarIsentos(amostras) })
 }

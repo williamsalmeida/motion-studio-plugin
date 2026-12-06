@@ -54,11 +54,12 @@ const MIME = {
 
 /**
  * Serve a raiz do estúdio em 127.0.0.1 numa porta livre (como o render.mjs do
- * kit). Fora da raiz, inexistente ou pasta: 404.
+ * kit). Fora da raiz, inexistente ou pasta: 404. Rejeita se a porta não abre.
  * @param {string} estudio
+ * @param {{ porta?: number }} [opcoes] porta: 0 (padrão) pede uma livre ao sistema
  * @returns {Promise<{ base: string, fechar: () => Promise<void> }>}
  */
-export async function servirEstudio(estudio) {
+export async function servirEstudio(estudio, { porta = 0 } = {}) {
   const raiz = path.resolve(estudio)
   const servidor = http.createServer((req, res) => {
     let arquivo
@@ -75,7 +76,10 @@ export async function servirEstudio(estudio) {
     res.writeHead(200, { 'content-type': MIME[path.extname(arquivo)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
     fs.createReadStream(arquivo).pipe(res)
   })
-  await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve))
+  await new Promise((resolve, reject) => {
+    servidor.once('error', (error) => reject(new Error(`não consegui servir o estúdio em 127.0.0.1:${porta}: ${error.message}`)))
+    servidor.listen(porta, '127.0.0.1', resolve)
+  })
   return {
     base: `http://127.0.0.1:${servidor.address().port}`,
     fechar: () =>
