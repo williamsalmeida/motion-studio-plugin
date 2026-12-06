@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 import { caminhoDoRelatorio } from '../scripts/lib/check/filme.mjs'
 import { MEDICOES_DA_REVISAO } from '../scripts/lib/check/revisao.mjs'
+import { REGRAS_DO_SLIDE } from '../scripts/lib/check/slide-regras.mjs'
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ler = (rel) => fs.readFileSync(path.join(RAIZ, rel), 'utf8')
@@ -69,6 +70,11 @@ describe('comandos citados nas skills e no revisor', () => {
       }
     }
     assert.ok(citados >= 3, `só ${citados} comandos do motion-check achados: as skills precisam citá-lo`)
+  })
+
+  test('a ajuda do motion-check cita cada regra do slide', () => {
+    const texto = ajuda('motion-check')
+    for (const { id } of REGRAS_DO_SLIDE) assert.match(texto, new RegExp(`\\b${id}\\b`), `a ajuda do motion-check não cita a regra ${id} do slide`)
   })
 
   test('cada modo de render.mjs citado existe no renderer do kit', () => {
