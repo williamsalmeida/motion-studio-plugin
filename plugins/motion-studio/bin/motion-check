@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+// motion-check: mede um filme do estúdio com números e grava o resultado no
+// registro de produção (films/<id>/production.json). As medições que bloqueiam
+// (vídeo, vazios, final) impedem `concluir render` enquanto falharem.
+//
+// Códigos de saída: 0 sem falha bloqueante; 1 com falha ou nao-mediu; 2 erro de
+// uso ou de ambiente, e nesse caso nada é gravado.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib')
+const imp = (rel) => import(pathToFileURL(path.join(LIB, rel)).href)
+const E = await imp('state.mjs')
+const { BLOQUEANTES, registrarVerificacao } = await imp('verificacoes.mjs')
+const { comoInstalarFfmpeg, ffmpegDisponivel } = await imp('check/ffmpeg.mjs')
+const { caminhoDoRelatorio, caminhoParaRegistro, lerTimeline, renderFinalPadrao } = await imp('check/filme.mjs')
+const { sha1DoArquivo } = await imp('check/marca.mjs')
+const { MEDICOES_DO_MODO, medirArquivo, naoMedidas } = await imp('check/medir.mjs')
+const { exigeAcao } = await imp('check/resultado.mjs')
+const { linhasDoFormato } = await imp('check/saida.mjs')
+
+const AJUDA = `motion-check <id> --final [--fmt 16x9[,9x16]|all] [--arquivo <caminho>] [--mudo] [--estudio <dir>]
+
+  --final            mede o arquivo entregue (por padrão out/<id>/<id>-<fmt>.mp4 de cada
+                     formato da timeline) na forma estrita: duração, tamanho, taxa de
+                     quadros, yuv420p, bt709, áudio e −14 LUFS; mais vazios e final
+  --fmt              formatos a medir (padrão: todos os de FORMATS em timeline.js)
+  --arquivo          mede este arquivo em vez do render padrão (um formato só)
+  --mudo             o filme não tem áudio de propósito: não exige áudio nem loudness
+  --estudio <dir>    padrão: sobe a partir da pasta atual até achar films/
+
+Saída: 0 sem falha bloqueante · 1 com falha ou nao-mediu · 2 erro de uso ou de ambiente (nada gravado).
+O modo revisão (sem --final) chega numa versão próxima.`
+
+/** Erro de uso ou de ambiente: sai com 2 e nada é gravado. */
+class ErroUso extends Error {}
+
+function parse(argv) {
+  const pos = []
+  const flags = {}
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith('--')) {
+      pos.push(a)
+      continue
+    }
+    const key = a.slice(2)
+    if (['final', 'mudo', 'help'].includes(key)) {
+      flags[key] = true
+      continue
+    }
+    if (!['fmt', 'arquivo', 'estudio'].includes(key)) throw new ErroUso(`opção desconhecida --${key}\n\n${AJUDA}`)
+    const val = argv[++i]
+    if (val === undefined) throw new ErroUso(`--${key} precisa de um valor`)
+    flags[key] = val
+  }
+  return { pos, flags }
+}
+
+const agora = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** Formatos a medir: os de --fmt (conferidos contra a timeline) ou todos os da timeline. */
+function formatosAMedir(flags, timeline) {
+  const pedidos = !flags.fmt || flags.fmt === 'all' ? null : flags.fmt.split(',').map((f) => f.trim()).filter(Boolean)
+  if (!timeline.ok) return pedidos ?? ['unico']
+  const todos = Object.keys(timeline.formatos)
+  if (!pedidos) return todos
+  const desconhecidos = pedidos.filter((f) => !todos.includes(f))
+  if (desconhecidos.length) throw new ErroUso(`formato ${desconhecidos.join(', ')} não está em FORMATS da timeline (há: ${todos.join(', ')})`)
+  return pedidos
+}
+
+async function main() {
+  const { pos, flags } = parse(process.argv.slice(2))
+  const [id] = pos
+  if (flags.help || !id) {
+    console.log(AJUDA)
+    return flags.help ? 0 : 2
+  }
+  if (!flags.final) throw new ErroUso(`o modo revisão ainda não existe nesta versão: meça o render final com motion-check ${id} --final`)
+
+  const estudio = path.resolve(flags.estudio ?? process.env.MOTION_STUDIO_DIR ?? E.acharEstudio(process.cwd()) ?? '')
+  if (!fs.existsSync(path.join(estudio, 'films'))) throw new ErroUso('não achei o estúdio (uma pasta com films/). Rode de dentro dele ou passe --estudio <dir>.')
+  let estado
+  try {
+    estado = E.lerProducao(estudio, id)
+  } catch (error) {
+    if (error instanceof E.ErroProducao) throw new ErroUso(error.message)
+    throw error
+  }
+  if (!ffmpegDisponivel()) throw new ErroUso(`o ffmpeg (com o ffprobe) não está no PATH; ele mede os vídeos. Instale: ${comoInstalarFfmpeg()}`)
+
+  const timeline = await lerTimeline(estudio, id)
+  const formatos = formatosAMedir(flags, timeline)
+  if (flags.arquivo && formatos.length > 1) throw new ErroUso(`--arquivo mede um formato só; diga qual com --fmt (${formatos.join(', ')})`)
+  const alvos = formatos.map((fmt) => ({ fmt, arquivo: path.resolve(estudio, flags.arquivo ?? renderFinalPadrao(id, fmt)) }))
+  const faltam = alvos.filter((a) => !fs.existsSync(a.arquivo))
+  if (faltam.length) {
+    throw new ErroUso(
+      `não há o que medir: ${faltam.map((a) => caminhoParaRegistro(estudio, a.arquivo)).join(', ')} não existe. ` +
+        `Renderize antes (node films/${id}/render.mjs video --fmt ${faltam.map((a) => a.fmt).join(',')}) ou indique o arquivo com --arquivo.`,
+    )
+  }
+
+  // Mede tudo antes de gravar qualquer coisa.
+  const medidos = []
+  for (const { fmt, arquivo } of alvos) {
+    const { medicoes } = timeline.ok
+      ? await medirArquivo({
+          arquivo,
+          estrito: true,
+          esperado: { duracao: timeline.duracao, largura: timeline.formatos[fmt].W, altura: timeline.formatos[fmt].H, fps: timeline.fps, audio: !flags.mudo },
+        })
+      : { medicoes: naoMedidas(MEDICOES_DO_MODO.final, timeline.motivo) }
+    medidos.push({ fmt, arquivo, medicoes, marca: await sha1DoArquivo(arquivo) })
+  }
+
+  const em = agora()
+  const perfil = 'filme'
+  const formatosGravados = {}
+  const linhas = [`motion-check ${id} · final · perfil ${perfil}`, '']
+  for (const { fmt, arquivo, medicoes, marca } of medidos) {
+    const relatorio = caminhoDoRelatorio(id, 'final', fmt).split(path.sep).join('/')
+    const arquivoRegistro = caminhoParaRegistro(estudio, arquivo)
+    const completo = { filme: id, modo: 'final', formato: fmt, em, perfil, arquivo: arquivoRegistro, marca, timeline: timeline.ok ? timeline : { motivo: timeline.motivo }, medicoes }
+    fs.mkdirSync(path.dirname(path.join(estudio, relatorio)), { recursive: true })
+    fs.writeFileSync(path.join(estudio, relatorio), `${JSON.stringify(completo, null, 2)}\n`)
+    formatosGravados[fmt] = {
+      marca,
+      arquivo: arquivoRegistro,
+      medicoes: Object.fromEntries(Object.entries(medicoes).map(([n, r]) => [n, { estado: r.estado, resumo: r.resumo }])),
+      relatorio,
+    }
+    linhas.push(...linhasDoFormato({ formato: fmt, arquivo: arquivoRegistro, medicoes, relatorio }), '')
+  }
+  E.salvarProducao(estudio, registrarVerificacao(estado, { modo: 'final', em, perfil, formatos: formatosGravados }))
+
+  const bloqueios = medidos.flatMap(({ fmt, medicoes }) => BLOQUEANTES.filter((n) => exigeAcao(medicoes[n]?.estado ?? 'nao-mediu')).map((n) => `${fmt} ${n}`))
+  linhas.push(`registrado em films/${id}/production.json (verificacoes.final)`)
+  linhas.push(
+    bloqueios.length
+      ? `BLOQUEIA: ${bloqueios.join(', ')}. Corrija e rode de novo: motion-check ${id} --final`
+      : `nenhuma falha bloqueante: motion-production concluir ${id} render`,
+  )
+  console.log(linhas.join('\n'))
+  return bloqueios.length ? 1 : 0
+}
+
+try {
+  process.exitCode = await main()
+} catch (error) {
+  if (error instanceof ErroUso) {
+    console.error(`motion-check: ${error.message}`)
+    process.exitCode = 2
+  } else {
+    console.error(`motion-check: erro inesperado (nada foi gravado): ${error instanceof Error ? error.stack : error}`)
+    process.exitCode = 2
+  }
+}

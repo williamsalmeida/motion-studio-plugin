@@ -79,10 +79,11 @@ export function medirVideo({ analise: a, sonda, lufs, esperado, estrito }) {
     if (!sonda.gif) {
       if (sonda.pixFmt !== 'yuv420p') falha(`pixel ${sonda.pixFmt} (esperado yuv420p)`, 'renderize com -pix_fmt yuv420p (o render do kit já faz).')
       const cor = sonda.cor ?? {}
-      const fora = [cor.espaco, cor.primarias, cor.transferencia].some((c) => c !== 'bt709')
-      if (fora) {
+      const tags = [cor.espaco, cor.primarias, cor.transferencia]
+      if (tags.some((c) => c !== 'bt709')) {
+        const lida = tags.every((c) => !c) ? 'sem marcação' : tags.map((c) => c ?? '?').join('/')
         falha(
-          `cor ${cor.espaco ?? 'sem marcação'}/${cor.primarias ?? 'sem marcação'}/${cor.transferencia ?? 'sem marcação'} (esperado bt709 nos três)`,
+          `cor ${lida} (esperado bt709 em espaço, primárias e transferência)`,
           'renderize com o render do kit (scale out_color_matrix=bt709 e -colorspace/-color_primaries/-color_trc bt709).',
         )
       }

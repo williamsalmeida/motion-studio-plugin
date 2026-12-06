@@ -1,0 +1,55 @@
+// O que o motion-check precisa saber de um filme e onde ficam os arquivos dele.
+//
+// Contrato mínimo de um filme medível (parte da timeline): films/<id>/timeline.js
+// exporta DURATION (s), FPS e FORMATS ({ <fmt>: { W, H } }). Fora disso, as
+// medições que bloqueiam saem `nao-mediu` com o motivo. (O modo revisão soma ao
+// contrato o modo preview do render.mjs.)
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/**
+ * @typedef {{ ok: true, duracao: number, fps: number, formatos: Record<string, { W: number, H: number }> }} TimelineOk
+ * @typedef {{ ok: false, motivo: string }} TimelineFora
+ */
+
+const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
+
+/**
+ * Lê a timeline do filme. Nunca lança: um filme fora do contrato volta com o motivo.
+ * @param {string} estudio
+ * @param {string} id
+ * @returns {Promise<TimelineOk|TimelineFora>}
+ */
+export async function lerTimeline(estudio, id) {
+  const arquivo = path.join(estudio, 'films', id, 'timeline.js')
+  const rel = path.relative(estudio, arquivo)
+  if (!fs.existsSync(arquivo)) return { ok: false, motivo: `${rel} não existe` }
+  let t
+  try {
+    t = await import(pathToFileURL(arquivo).href)
+  } catch (error) {
+    return { ok: false, motivo: `${rel} não carrega: ${error instanceof Error ? error.message : error}` }
+  }
+  const falta = [
+    positivo(t.DURATION) ? null : 'DURATION',
+    positivo(t.FPS) ? null : 'FPS',
+    t.FORMATS && typeof t.FORMATS === 'object' && Object.keys(t.FORMATS).length ? null : 'FORMATS',
+  ].filter(Boolean)
+  if (falta.length) return { ok: false, motivo: `${rel} não exporta ${falta.join(', ')} (contrato mínimo do motion-check)` }
+  const ruins = Object.entries(t.FORMATS).filter(([, f]) => !positivo(f?.W) || !positivo(f?.H))
+  if (ruins.length) return { ok: false, motivo: `${rel}: FORMATS sem W/H em ${ruins.map(([k]) => k).join(', ')}` }
+  return { ok: true, duracao: t.DURATION, fps: t.FPS, formatos: t.FORMATS }
+}
+
+/** Render final padrão de um formato, relativo ao estúdio (o que o render.mjs do kit escreve). */
+export const renderFinalPadrao = (id, fmt) => path.join('out', id, `${id}-${fmt}.mp4`)
+
+/** Relatório completo de um modo e formato, relativo ao estúdio. */
+export const caminhoDoRelatorio = (id, modo, fmt) => path.join('out', id, 'check', `${modo}-${fmt}.json`)
+
+/** Caminho gravado no registro: relativo ao estúdio quando está dentro dele, absoluto fora. */
+export function caminhoParaRegistro(estudio, arquivo) {
+  const rel = path.relative(estudio, path.resolve(estudio, arquivo))
+  return rel.startsWith('..') || path.isAbsolute(rel) ? path.resolve(estudio, arquivo) : rel.split(path.sep).join('/')
+}

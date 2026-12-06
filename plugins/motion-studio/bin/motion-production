@@ -9,6 +9,9 @@ const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scrip
 const { DECISOES, fasesDo, FASES } = await import(pathToFileURL(path.join(LIB, 'catalog.mjs')).href)
 const E = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { pedidoDeChave, temChaveElevenLabs } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
+const { linhasDasVerificacoes } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
+const { lerTimeline, renderFinalPadrao } = await import(pathToFileURL(path.join(LIB, 'check', 'filme.mjs')).href)
+const { marcaDoArquivo } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
 
 const AJUDA = `motion-production <comando> [...]
 
@@ -17,7 +20,7 @@ const AJUDA = `motion-production <comando> [...]
   novo <id> [--titulo "..."] [--narrado]    cria films/<id>/production.json
   decidir <id> <chave> <valor> [--dono usuario|agente|delegado] [--porque "..."] [--fase <fase>]
   aprovar <id> <fase> --nota "<palavras do usuário>"
-  concluir <id> render|entrega [--nota "..."]
+  concluir <id> render|entrega [--nota "..."]   render exige motion-check <id> --final sem falha
   rodada <id> --fase <fase> --pedido "..." [--pedido "..."]
   portao <id> previa|final                  sai com 0 (liberado) ou 3 (bloqueado)
   relatorio <id>                            Markdown: decisões do usuário, minhas, rodadas
@@ -77,7 +80,26 @@ function statusDe(estado) {
   linhas.push(caminho.join('  '))
   const ultima = estado.rodadas.at(-1)
   if (ultima) linhas.push(`rodada ${ultima.n} (a partir de ${ultima.fase}): ${ultima.pedidos.join('; ')}`)
+  linhas.push(...linhasDasVerificacoes(estado))
   return linhas.join('\n')
+}
+
+/**
+ * Marca atual (sha1) do arquivo de cada formato do filme, para o bloqueio de
+ * `concluir render`: o arquivo que a verificação final mediu, ou o render
+ * padrão quando o formato ainda não foi verificado. Sem timeline legível, os
+ * formatos são os já verificados.
+ */
+async function marcasDoRender(estudio, estado) {
+  const timeline = await lerTimeline(estudio, estado.filme)
+  const verificados = estado.verificacoes?.final?.formatos ?? {}
+  const formatos = timeline.ok ? Object.keys(timeline.formatos) : Object.keys(verificados)
+  const marcas = {}
+  for (const fmt of formatos) {
+    const arquivo = verificados[fmt]?.arquivo ?? renderFinalPadrao(estado.filme, fmt)
+    marcas[fmt] = await marcaDoArquivo(path.resolve(estudio, arquivo))
+  }
+  return marcas
 }
 
 async function main() {
@@ -153,7 +175,8 @@ async function main() {
     }
     case 'concluir': {
       const fase = precisa(args[1], 'render|entrega')
-      return grava(E.concluir(estado, { fase, nota: flags.nota, em }), `concluído ${fase}`)
+      const marcasAtuais = fase === 'render' ? await marcasDoRender(estudio, estado) : undefined
+      return grava(E.concluir(estado, { fase, nota: flags.nota, em, marcasAtuais }), `concluído ${fase}`)
     }
     case 'rodada':
       return grava(E.abrirRodada(estado, { fase: precisa(flags.fase, '--fase'), pedidos: flags.pedido, em }), 'rodada aberta; as aprovações a partir dessa fase caíram')

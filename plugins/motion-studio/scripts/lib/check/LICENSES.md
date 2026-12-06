@@ -1,0 +1,65 @@
+# Origem e licenças do código das medições (`motion-check`)
+
+As medições deste diretório são reescritas em Node de código aberto de
+terceiros. Não há cópia literal: a técnica, as medidas e os limiares vêm das
+fontes abaixo, e o código é novo. Os avisos de licença ficam aqui, junto do
+código, como as licenças pedem.
+
+## motionmaxxing (Apache-2.0)
+
+- Projeto: motionmaxxing, <https://github.com/Tejashmakwana/motionmaxxing>,
+  commit `8c8ec0f2a6f6c9a0da15cd24f7b1298ab298368c`.
+- Licença: Apache License, Version 2.0. Texto completo em
+  [`LICENSE-motionmaxxing`](LICENSE-motionmaxxing).
+- Aviso do `NOTICE` do original (a parte que cobre o trabalho usado aqui):
+
+  > motionmaxxing: looksmaxxing for motion graphics
+  > Made by Tejas Makwana (x.com/makwanatejas170) · github.com/Tejashmakwana/motionmaxxing
+  > Lives inside FinalMotion · finalmotion.video
+  >
+  > This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+  > That license covers the original work in this repository: SKILL.md, references/,
+  > scripts/, templates/, examples/, taste/, library/, docs/, runtime/motion.js,
+  > runtime/hero3d/hero3d.js, runtime/native-ui/ and the original images and films
+  > in docs/media/ and studies/.
+
+  Os componentes de terceiros que o `NOTICE` lista (GSAP, three.js,
+  opentype.js, Inter e as marcas de exemplo) não foram usados aqui.
+
+### O que veio de onde
+
+| Arquivo daqui | Origem no motionmaxxing |
+|---|---|
+| `luma.mjs` | `scripts/look.py`, `analyse()` e `runs_below()`: luma 96×54 com `scale=…:flags=area,format=gray`, média, desvio, amplitude e diferença média por quadro |
+| `video.mjs` | `scripts/look.py`, gate G0 (render existe) |
+| `vazios.mjs` | `scripts/look.py`, gate G2 (sem quadro vazio) |
+| `final.mjs` | `scripts/look.py`, gate G3 (tempo parado no fim) |
+| `ffmpeg.mjs` | `scripts/look.py`, `probe()`, a decodificação por pipe e a leitura do `ebur128` |
+
+### Notas de mudança (exigidas pela Apache-2.0, seção 4b)
+
+Mudanças em relação ao `look.py` original, feitas para o estúdio:
+
+- **Linguagem:** reescrito de Python para Node (ES modules, sem dependências).
+  A decisão fica em funções puras sobre os quadros; o ffmpeg só decodifica.
+- **Taxa de análise:** o vídeo é normalizado a 30 fps (`fps=30` antes do
+  `scale`), inclusive o render final a 60 fps, para os limiares do original
+  (pensados para 30 fps) continuarem valendo. O original analisa na taxa do
+  arquivo.
+- **Vazios (G2):** o limite "mais de 3 quadros seguidos" virou "mais de 0,1 s",
+  igual a 3 quadros na taxa de análise. Mesmos limiares de quadro chapado
+  (desvio < 1,5 e amplitude < 8).
+- **Final (G3):** mantidos o limiar de mudança (0,35), o máximo de 1,4 s e a
+  nota abaixo de 0,6 s (que aqui é o estado `aviso`). Deriva lenta continua
+  contando como parada, de propósito. Saiu a regra da fatia do último plano
+  (≤ 25 % do filme), fora do escopo do estúdio.
+- **Vídeo (G0):** a duração esperada vem da timeline do filme (`DURATION`), e o
+  áudio é exigido salvo com `--mudo`. A forma estrita do modo final soma o que
+  o original não confere: tamanho do formato, taxa de quadros do filme,
+  `yuv420p`, BT.709 (espaço, primárias e transferência) e loudness de
+  −14 ± 0,5 LUFS integrado (o original só apontava loudness longe de −14).
+- **Saída:** os estados (`ok`, `falha`, `aviso`, `nao-se-aplica`,
+  `nao-mediu`), as mensagens em pt-BR com onde e como resolver, o relatório
+  JSON por formato e o registro no `production.json` são do estúdio. Saíram a
+  folha de contato, a detecção de cortes, os quadros antes do corte e a
+  auditoria de áudio do original.
