@@ -1,22 +1,18 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { abrirRodada, aprovar, concluir, criarProducao, decidir, ErroProducao, faseAtual, pendencias, portao, relatorio } from '../scripts/lib/state.mjs'
-import { aprovarFase } from './apoio/producao.mjs'
+import { aprovarFase, responder } from './apoio/producao.mjs'
 import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-10-19 10:00'
 const novo = (narrado = false) => criarProducao({ id: 'teste', titulo: 'Teste', narrado, em: EM })
 
-/** Responde todas as decisões do usuário de uma fase. */
-const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? (e.narrado ? 'narrado' : 'sem narração') : `valor de ${d.chave}`, em: EM }), estado)
-
 /** Leva o filme até a aprovação de `ate` (inclusive). */
 function avancar(estado, ate) {
   let e = estado
   for (const fase of ['briefing', 'roteiro', 'estilo', ...(e.narrado ? ['voz'] : []), 'animatic']) {
-    e = aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM })
+    e = aprovarFase(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM })
     if (fase === ate) return e
   }
   return e
@@ -75,7 +71,7 @@ describe('decidir', () => {
 
 describe('aprovar', () => {
   test('exige a nota com as palavras do usuário', () => {
-    assert.throws(() => aprovar(responder(novo(), 'briefing'), { fase: 'briefing', nota: '', em: EM }), /--nota/)
+    assert.throws(() => aprovar(responder(novo(), 'briefing', { em: EM }), { fase: 'briefing', nota: '', em: EM }), /--nota/)
   })
   test('exige as decisões do usuário da fase', () => {
     assert.throws(() => aprovar(novo(), { fase: 'briefing', nota: 'ok', em: EM }), /faltam decisões/)

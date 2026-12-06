@@ -6,18 +6,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { ErroProducao, aprovar, concluir, criarProducao, decidir, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
-import { aprovarFase } from './apoio/producao.mjs'
+import { ErroProducao, aprovar, concluir, criarProducao, faseAtual, lerProducao, relatorio } from '../scripts/lib/state.mjs'
+import { aprovarFase, responder } from './apoio/producao.mjs'
 import { linhasDasVerificacoes, registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-12-06 10:00'
 const MARCA = 'a'.repeat(40)
 const OUTRA = 'b'.repeat(40)
 
-const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), estado)
 const animaticAprovado = () =>
-  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
+  ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
 
 const ok = (resumo = 'ok') => ({ estado: 'ok', resumo })
 /** Resultado de um formato no modo final; `medicoes` sobrescreve as três que bloqueiam. */
@@ -166,7 +164,7 @@ test('registro antigo, sem os campos novos, continua sendo lido e aprovado como 
   fs.writeFileSync(path.join(dir, 'films', 'antigo', 'production.json'), JSON.stringify(antigo))
   const e = lerProducao(dir, 'antigo')
   assert.equal(e.verificacoes, undefined)
-  const aprovado = aprovar(responder(e, 'briefing'), { fase: 'briefing', nota: 'pode seguir', em: EM })
+  const aprovado = aprovar(responder(e, 'briefing', { em: EM }), { fase: 'briefing', nota: 'pode seguir', em: EM })
   assert.equal(faseAtual(aprovado), 'roteiro')
   assert.doesNotMatch(relatorio(aprovado), /Verificações/)
 })

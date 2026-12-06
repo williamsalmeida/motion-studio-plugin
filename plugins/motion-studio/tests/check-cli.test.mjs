@@ -7,16 +7,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
-import { aprovarFase } from './apoio/producao.mjs'
-
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd, env = process.env) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8', env })
-const SEM_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0
-const skip = SEM_FFMPEG && 'ffmpeg/ffprobe ausente'
+import { criarProducao, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovarFase, responder } from './apoio/producao.mjs'
+import { PULAR_SEM_FFMPEG, producao, run } from './apoio/cli.mjs'
 
 const W = 320
 const H = 180
@@ -34,14 +28,12 @@ function estudio({ formatos = { '16x9': { W, H } }, timeline } = {}) {
     path.join(film, 'timeline.js'),
     timeline ?? `export const FPS = ${FPS}\nexport const DURATION = ${DUR}\nexport const FORMATS = ${JSON.stringify(formatos)}\n`,
   )
-  const responder = (e, fase) => decisoesDa(fase, false).reduce((x, d) => decidir(x, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), e)
-  const estado = ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
+  const estado = ['briefing', 'roteiro', 'estilo', 'animatic'].reduce((e, fase) => aprovarFase(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
   salvarProducao(dir, estado)
   fs.mkdirSync(path.join(dir, 'out', 'demo'), { recursive: true })
   return dir
 }
 
-const producao = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'films', 'demo', 'production.json'), 'utf8'))
 const sha1 = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex')
 
 /**
@@ -64,7 +56,7 @@ function gerar(arquivo, { video, duracao = DUR, audio = true, ganho = 7.8, cor =
 const mp4 = (dir, fmt = '16x9') => path.join(dir, 'out', 'demo', `demo-${fmt}.mp4`)
 const check = (dir, ...args) => run('motion-check', ['demo', '--final', ...args], dir)
 
-describe('motion-check --final', { skip }, () => {
+describe('motion-check --final', { skip: PULAR_SEM_FFMPEG }, () => {
   test('vídeo bom: sai 0, grava a verificação com marca, arquivo, medições e relatório, e o render conclui', () => {
     const dir = estudio()
     gerar(mp4(dir))
@@ -219,7 +211,7 @@ describe('motion-check --final', { skip }, () => {
   })
 })
 
-describe('motion-production liberar', { skip }, () => {
+describe('motion-production liberar', { skip: PULAR_SEM_FFMPEG }, () => {
   const s = (d) => `testsrc2=s=${W}x${H}:r=${FPS}:d=${d}`
   const telaPreta = `${s(1)}[a];color=black:s=${W}x${H}:r=${FPS}:d=1[b];${s(1)}[c];[a][b][c]concat=n=3:v=1:a=0`
   const NOTA = 'a tela preta é a pausa dramática, pode seguir'
@@ -315,7 +307,7 @@ describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada
     assert.deepEqual(producao(dir), antes)
   })
 
-  test('render final ainda não existe: diz como renderizar', { skip }, () => {
+  test('render final ainda não existe: diz como renderizar', { skip: PULAR_SEM_FFMPEG }, () => {
     const dir = estudio()
     const antes = producao(dir)
     const r = check(dir)
@@ -325,7 +317,7 @@ describe('motion-check: erros de uso e de ambiente saem com 2 e não gravam nada
     assert.deepEqual(producao(dir), antes)
   })
 
-  test('filme sem registro de produção ou formato desconhecido', { skip }, () => {
+  test('filme sem registro de produção ou formato desconhecido', { skip: PULAR_SEM_FFMPEG }, () => {
     const dir = estudio()
     gerar(mp4(dir))
     const antes = producao(dir)

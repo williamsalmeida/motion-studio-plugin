@@ -3,17 +3,16 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { abrirRodada, aprovar, criarProducao, decidir, faseAtual } from '../scripts/lib/state.mjs'
+import { abrirRodada, aprovar, criarProducao, faseAtual } from '../scripts/lib/state.mjs'
 import { liberar, registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
+import { responder } from './apoio/producao.mjs'
 
 const EM = '2026-12-06 10:00'
 const FONTE = 'a'.repeat(40)
 const EDITADO = 'b'.repeat(40)
 const NOTA = 'o preto no meio é de propósito'
 
-const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), estado)
-const estiloAprovado = () => ['briefing', 'roteiro', 'estilo'].reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
+const estiloAprovado = () => ['briefing', 'roteiro', 'estilo'].reduce((e, fase) => aprovar(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'teste', titulo: 'Teste', em: EM }))
 
 const ok = () => ({ estado: 'ok', resumo: 'ok' })
 /** Um formato verificado no modo revisão: a marca é a dos fontes do filme. */
@@ -24,7 +23,7 @@ const formato = (fmt, { marca = FONTE, medicoes = {} } = {}) => ({
   relatorio: `out/teste/check/revisao-${fmt}.json`,
 })
 const verificar = (estado, formatos) => registrarVerificacao(estado, { modo: 'revisao', em: EM, perfil: 'filme', formatos })
-const aprovarAnimatic = (estado, marcasAtuais) => aprovar(responder(estado, 'animatic'), { fase: 'animatic', nota: 'pode renderizar', em: EM, marcasAtuais })
+const aprovarAnimatic = (estado, marcasAtuais) => aprovar(responder(estado, 'animatic', { em: EM }), { fase: 'animatic', nota: 'pode renderizar', em: EM, marcasAtuais })
 const vaziosFalha = { vazios: { estado: 'falha', resumo: '1 trecho(s) chapado(s): 3,00–4,00 s' } }
 
 describe('aprovar animatic exige a verificação de revisão', () => {

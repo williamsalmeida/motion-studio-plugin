@@ -5,34 +5,27 @@
 // - um filme criado pelo kit, renderizado pelo próprio render.mjs dele no
 //   Chromium do Playwright do estúdio. Pula sem ffmpeg ou sem Playwright.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { marcaDosFontes } from '../scripts/lib/check/marca.mjs'
-import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovar, criarProducao, salvarProducao } from '../scripts/lib/state.mjs'
 import { NODE_MODULES, semPlaywright } from './apoio/playwright.mjs'
-
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd, env = process.env) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8', env })
-const SEM_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0
-const skip = SEM_FFMPEG && 'ffmpeg/ffprobe ausente'
+import { PULAR_SEM_FFMPEG, producao, run } from './apoio/cli.mjs'
+import { responder } from './apoio/producao.mjs'
 
 const W = 320
 const H = 180
 const EM = '2026-12-06 10:00'
 const NOTA = 'vi a prévia, o preto no meio é de propósito'
 
-const responder = (e, fase) => decisoesDa(fase, false).reduce((x, d) => decidir(x, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), e)
 /** Registro do filme `demo` com as fases até `ate` aprovadas e as decisões do animatic respondidas. */
 function registro(dir, ate = 'estilo') {
   const fases = ['briefing', 'roteiro', 'estilo'].slice(0, ['briefing', 'roteiro', 'estilo'].indexOf(ate) + 1)
-  const estado = fases.reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
-  salvarProducao(dir, responder(estado, 'animatic'))
+  const estado = fases.reduce((e, fase) => aprovar(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
+  salvarProducao(dir, responder(estado, 'animatic', { em: EM }))
 }
 
 /**
@@ -79,7 +72,6 @@ function estudio({ formatos, render = renderFalso(), timeline = TIMELINE(formato
   return dir
 }
 
-const producao = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'films', 'demo', 'production.json'), 'utf8'))
 const chamadas = (dir) => {
   const f = path.join(dir, 'out', 'demo', 'chamadas.txt')
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []
@@ -88,7 +80,7 @@ const check = (dir, ...args) => run('motion-check', ['demo', ...args], dir)
 const aprovarAnimatic = (dir) => run('motion-production', ['aprovar', 'demo', 'animatic', '--nota', 'pode renderizar'], dir)
 const PRETO_NO_MEIO = 'testsrc2=s={S}:r=30:d=1[a];color=black:s={S}:r=30:d=1[b];testsrc2=s={S}:r=30:d=1[c];[a][b][c]concat=n=3:v=1:a=0'
 
-describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
+describe('motion-check (revisão) com um renderer mínimo', { skip: PULAR_SEM_FFMPEG }, () => {
   test('sem o estilo aprovado: sai 2, diz o portão e não renderiza nem grava', () => {
     const dir = estudio({ ate: 'roteiro' })
     const antes = producao(dir)
@@ -255,7 +247,7 @@ describe('motion-check (revisão) com um renderer mínimo', { skip }, () => {
 // ---------------------------------------------------------------------------
 // Filme criado pelo kit, renderizado no Chromium do Playwright do estúdio.
 
-const skipKit = skip || (await semPlaywright())
+const skipKit = PULAR_SEM_FFMPEG || (await semPlaywright())
 
 describe('motion-check (revisão) num filme criado pelo kit', { skip: skipKit, timeout: 600_000 }, () => {
   test('uma cena trocada por palco preto por 1 s: vazios falha e o animatic recusa', () => {

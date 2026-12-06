@@ -1,15 +1,12 @@
 // Leitura de quadros pelo ffmpeg (I/O do motion-check): o pipe entrega quadros
 // inteiros e um erro do ffmpeg chega com a causa ou, sem ela, com o código.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { describe, test } from 'node:test'
 
 import { lerQuadrosDoFfmpeg } from '../scripts/lib/check/ffmpeg.mjs'
+import { PULAR_SEM_FFMPEG } from './apoio/cli.mjs'
 
-const SEM_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0
-const skip = SEM_FFMPEG && 'ffmpeg ausente'
-
-describe('lerQuadrosDoFfmpeg', { skip }, () => {
+describe('lerQuadrosDoFfmpeg', { skip: PULAR_SEM_FFMPEG }, () => {
   test('entrega a saída em quadros inteiros do tamanho pedido', async () => {
     const tamanho = 8 * 4
     const vistos = []

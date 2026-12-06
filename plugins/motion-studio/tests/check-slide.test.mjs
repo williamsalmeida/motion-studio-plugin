@@ -2,27 +2,21 @@
 // A prévia vem de um render.mjs de mentira (ffmpeg); a página do filme é um
 // index.html de exemplo, lido no Chromium do Playwright do estúdio.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovar, criarProducao, salvarProducao } from '../scripts/lib/state.mjs'
 import { NODE_MODULES, semPlaywright } from './apoio/playwright.mjs'
+import { PULAR_SEM_FFMPEG, producao, run } from './apoio/cli.mjs'
+import { responder } from './apoio/producao.mjs'
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8' })
-const SEM_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0
-const skip = SEM_FFMPEG && 'ffmpeg/ffprobe ausente'
 const EM = '2026-12-06 10:00'
 
-const responder = (e, fase) => decisoesDa(fase, false).reduce((x, d) => decidir(x, { chave: d.chave, valor: d.chave === 'narracao' ? 'sem narração' : `valor de ${d.chave}`, em: EM }), e)
 function registro(dir) {
-  const estado = ['briefing', 'roteiro', 'estilo'].reduce((e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
-  salvarProducao(dir, responder(estado, 'animatic'))
+  const estado = ['briefing', 'roteiro', 'estilo'].reduce((e, fase) => aprovar(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }), criarProducao({ id: 'demo', em: EM }))
+  salvarProducao(dir, responder(estado, 'animatic', { em: EM }))
 }
 
 /** render.mjs de mentira: grava a prévia pedida com o ffmpeg (sem navegador). */
@@ -85,10 +79,9 @@ function estudio({ comPlaywright }) {
   return dir
 }
 
-const producao = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'films', 'demo', 'production.json'), 'utf8'))
 const relatorio = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'out', 'demo', 'check', 'revisao-16x9.json'), 'utf8'))
 
-describe('motion-check (revisão): slide sem Playwright no estúdio', { skip }, () => {
+describe('motion-check (revisão): slide sem Playwright no estúdio', { skip: PULAR_SEM_FFMPEG }, () => {
   test('slide sai nao-mediu com o comando de instalação; vídeo, vazios e final medem; nada bloqueia', () => {
     const dir = estudio({ comPlaywright: false })
     const r = run('motion-check', ['demo'], dir)
@@ -105,7 +98,7 @@ describe('motion-check (revisão): slide sem Playwright no estúdio', { skip }, 
   })
 })
 
-const skipPagina = skip || (await semPlaywright())
+const skipPagina = PULAR_SEM_FFMPEG || (await semPlaywright())
 
 describe('motion-check (revisão): slide lê a página do filme', { skip: skipPagina, timeout: 120_000 }, () => {
   test('a extração na página alimenta as regras: rótulo de canto e contador acham; legenda, UI e o que voa não', () => {

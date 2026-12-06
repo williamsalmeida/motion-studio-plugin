@@ -8,15 +8,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { FINAL_MAX_S } from '../scripts/lib/check/final.mjs'
-import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovar, criarProducao, salvarProducao } from '../scripts/lib/state.mjs'
 import { NODE_MODULES, semPlaywright } from './apoio/playwright.mjs'
+import { PULAR_SEM_FFMPEG, run } from './apoio/cli.mjs'
+import { responder } from './apoio/producao.mjs'
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8' })
 const EM = '2026-12-06 10:00'
 /** Folga mínima do final parado em relação ao máximo da medição (s). */
 const FOLGA_S = 0.2
@@ -29,13 +28,8 @@ const skip = await motivoParaPular()
 
 /** Registro do filme `demo` com briefing, roteiro e estilo aprovados (o portão da prévia). */
 function registrarAteEstilo(dir, narrado) {
-  const responder = (e, fase) =>
-    decisoesDa(fase, narrado).reduce(
-      (x, d) => decidir(x, { chave: d.chave, valor: d.chave === 'narracao' ? (narrado ? 'narrado' : 'sem narração') : `valor de ${d.chave}`, em: EM }),
-      e,
-    )
   const estado = ['briefing', 'roteiro', 'estilo'].reduce(
-    (e, fase) => aprovar(responder(e, fase), { fase, nota: 'ok', em: EM }),
+    (e, fase) => aprovar(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM }),
     criarProducao({ id: 'demo', narrado, em: EM }),
   )
   salvarProducao(dir, estado)
@@ -86,7 +80,7 @@ function confereQuePassa(dir) {
   assert.ok(parado <= FINAL_MAX_S - FOLGA_S, `parado ${parado.toFixed(2)} s no fim: precisa de ${FOLGA_S} s de folga sob ${FINAL_MAX_S} s`)
 }
 
-describe('um filme novo do kit passa no motion-check sem ajuste', { skip, timeout: 600_000 }, () => {
+describe('um filme novo do kit passa no motion-check sem ajuste', { skip: PULAR_SEM_FFMPEG, timeout: 600_000 }, () => {
   test('sem narração', async () => {
     confereQuePassa(await filmeNovo({ narrado: false }))
   })

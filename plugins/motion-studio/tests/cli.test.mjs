@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd) => spawnSync('node', [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8' })
+import { run } from './apoio/cli.mjs'
 
 function estudio() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estudio-'))

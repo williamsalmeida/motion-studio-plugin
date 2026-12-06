@@ -7,16 +7,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
-import { aprovar, criarProducao, decidir, salvarProducao } from '../scripts/lib/state.mjs'
-import { aprovarFase } from './apoio/producao.mjs'
-
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin')
-const run = (bin, args, cwd) => spawnSync(process.execPath, [path.join(BIN, bin), ...args], { cwd, encoding: 'utf8' })
-const SEM_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0 || spawnSync('ffprobe', ['-version']).status !== 0
-const skip = SEM_FFMPEG && 'ffmpeg/ffprobe ausente'
+import { aprovar, criarProducao, salvarProducao } from '../scripts/lib/state.mjs'
+import { aprovarFase, responder } from './apoio/producao.mjs'
+import { PULAR_SEM_FFMPEG, producao, run } from './apoio/cli.mjs'
 
 const EM = '2026-12-06 10:00'
 const FPS = 30
@@ -34,15 +28,13 @@ function estudio({ objetivo, formato, formatos, ate = 'animatic', render }) {
   fs.writeFileSync(path.join(film, 'timeline.js'), `export const FPS = ${FPS}\nexport const DURATION = ${DUR}\nexport const FORMATS = ${JSON.stringify(formatos)}\n`)
   if (render) fs.writeFileSync(path.join(film, 'render.mjs'), render)
   const valores = { objetivo, formato, narracao: 'sem narração' }
-  const responder = (e, fase) => decisoesDa(fase, false).reduce((x, d) => decidir(x, { chave: d.chave, valor: valores[d.chave] ?? `valor de ${d.chave}`, em: EM }), e)
   const fases = ate === 'animatic' ? ['briefing', 'roteiro', 'estilo', 'animatic'] : ['briefing', 'roteiro', 'estilo']
-  const estado = fases.reduce((e, fase) => aprovarFase(responder(e, fase), { fase, nota: 'ok', em: EM, formatos: Object.keys(formatos) }), criarProducao({ id: 'demo', em: EM }))
-  salvarProducao(dir, ate === 'animatic' ? estado : responder(estado, 'animatic'))
+  const estado = fases.reduce((e, fase) => aprovarFase(responder(e, fase, { em: EM, valores }), { fase, nota: 'ok', em: EM, formatos: Object.keys(formatos) }), criarProducao({ id: 'demo', em: EM }))
+  salvarProducao(dir, ate === 'animatic' ? estado : responder(estado, 'animatic', { em: EM, valores }))
   fs.mkdirSync(path.join(dir, 'out', 'demo'), { recursive: true })
   return dir
 }
 
-const producao = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'films', 'demo', 'production.json'), 'utf8'))
 const BT709 = 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709'
 
 /** Gera um vídeo a partir de um grafo lavfi que termina num stream de vídeo. */
@@ -55,7 +47,7 @@ function gerar(arquivo, grafo) {
   return arquivo
 }
 
-describe('motion-check: perfil banner', { skip }, () => {
+describe('motion-check: perfil banner', { skip: PULAR_SEM_FFMPEG }, () => {
   const BANNER = { W: 728, H: 90 }
   const S = `${BANNER.W}x${BANNER.H}`
   // duas cartelas com o palco vazio (branco) entre elas
@@ -112,7 +104,7 @@ process.exit(r.status)
   })
 })
 
-describe('motion-check: perfil loop', { skip }, () => {
+describe('motion-check: perfil loop', { skip: PULAR_SEM_FFMPEG }, () => {
   const W = 320
   const H = 180
   const fundo = `color=c=navy:s=${W}x${H}:r=${FPS}:d=${DUR}[bg];color=c=white:s=40x40:r=${FPS}:d=${DUR}[box]`
