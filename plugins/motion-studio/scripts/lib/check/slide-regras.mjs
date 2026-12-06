@@ -147,6 +147,47 @@ function layoutDeSlide({ leitura, seguinte }) {
   })
 }
 
+/**
+ * T1: título que cresce letra a letra entre as duas leituras (no meio de uma
+ * palavra), ou com um cursor ao lado (forma fina da altura do texto, ou o
+ * texto termina em |, ▌, █, ▍ ou _).
+ */
+function tituloDigitado({ t, leitura, tSeguinte, seguinte }) {
+  const [antes, depois] = tSeguinte >= t ? [leitura, seguinte] : [seguinte, leitura]
+  const dt = decimal(Math.abs(tSeguinte - t)).replace(/0$/, '')
+  const achados = []
+  for (const b of livres(antes).filter((x) => tamanho1080(x, antes) >= TITULO_MIN_PX)) {
+    const g = livres(depois).find(
+      (c) =>
+        Math.abs(c.y0 - b.y0) < 0.02 &&
+        (Math.abs(c.x0 - b.x0) < 0.03 || Math.abs(centro(c).cx - centro(b).cx) < 0.03) &&
+        c.texto.length > b.texto.length &&
+        c.texto.startsWith(b.texto),
+    )
+    if (g) {
+      const palavras = b.texto.split(/\s+/)
+      const ultima = palavras.at(-1)
+      const mesmaPalavraDepois = g.texto.split(/\s+/)[palavras.length - 1] ?? ''
+      if (!/^\s/.test(g.texto.slice(b.texto.length)) && mesmaPalavraDepois.length > ultima.length) {
+        achados.push({
+          bloco: b,
+          texto: `${b.texto} → ${g.texto}`,
+          chave: `cresce ${b.texto.slice(0, 20)}`,
+          nota: `o texto cresceu letra a letra (${b.texto.length} → ${g.texto.length} caracteres em ${dt} s)`,
+        })
+      }
+    }
+    const px = b.fs * antes.H
+    const cursor = antes.formas.find(
+      (f) => formaLivre(f) && f.w <= 0.012 * 1920 * escala(antes) && f.h >= px * 0.6 && f.h <= px * 2.4 && f.x0 - b.x1 > -0.006 && f.x0 - b.x1 < 0.03 && f.y0 < b.y1 && f.y1 > b.y0 && f.alfa >= 0.3,
+    )
+    if (cursor || /[|▌█▍_]$/.test(b.texto)) {
+      achados.push({ bloco: b, chave: `cursor ${b.texto.slice(0, 20)}`, nota: 'cursor ao lado de um texto do tamanho de título' })
+    }
+  }
+  return achados
+}
+
 /** C6, faixas e fios: forma larga no alto ou embaixo. */
 function barrasDeBorda(leitura) {
   return leitura.formas.filter(formaLivre).flatMap((forma) => {
@@ -268,6 +309,12 @@ export const REGRAS_DO_SLIDE = [
     id: 'D1',
     nome: 'layout de slide',
     avaliar: layoutDeSlide,
+  },
+  {
+    // T1: título digitado letra a letra (ou com cursor de digitação).
+    id: 'T1',
+    nome: 'título digitado letra a letra',
+    avaliar: tituloDigitado,
   },
 ]
 

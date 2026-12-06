@@ -152,3 +152,36 @@ describe('layout de slide (D1)', () => {
     assert.deepEqual(d1([titulo()], { seguinte: leitura([titulo({ x: 160 })]) }), [])
   })
 })
+
+describe('título digitado letra a letra (T1)', () => {
+  const titulo = (texto, resto = {}) => bloco(texto, { id: 7, x: 600, y: 480, w: 700, px: 96, alinhamento: 'center', ...resto })
+  /** O título lido em t e 0,1 s depois. */
+  const digitando = (antes, depois, opcoes = {}) => avaliarSlide([amostra([titulo(antes)], { ...opcoes, seguinte: leitura([titulo(depois)]) })]).filter((a) => a.regra === 'T1')
+
+  test('título que cresce no meio de uma palavra em 0,1 s aciona', () => {
+    const achados = digitando('Uma for', 'Uma forma')
+    assert.equal(achados.length, 1)
+    assert.equal(achados[0].texto, 'Uma for → Uma forma')
+    assert.match(achados[0].nota, /cresceu letra a letra \(7 → 9 caracteres em 0,1 s\)/)
+    assert.deepEqual(achados[0].instantes, [{ t: 1.34, batida: 2 }])
+  })
+
+  test('no fim do filme a segunda leitura vem antes, e a ordem se inverte', () => {
+    const a = { t: 2.9, batida: 5, leitura: leitura([titulo('Uma forma')]), tSeguinte: 2.8, seguinte: leitura([titulo('Uma for')]) }
+    assert.equal(avaliarSlide([a]).filter((x) => x.regra === 'T1').length, 1)
+  })
+
+  test('cursor ao lado do título aciona, como forma fina ou caractere no fim', () => {
+    const cursor = forma({ x: 1305, y: 485, w: 6, h: 100 })
+    const [comForma] = avaliarSlide([amostra([titulo('Uma forma')], { formas: [cursor] })]).filter((a) => a.regra === 'T1')
+    assert.match(comForma.nota, /cursor/)
+    assert.equal(avaliarSlide([amostra([titulo('Uma forma|')])]).filter((a) => a.regra === 'T1').length, 1)
+  })
+
+  test('palavra inteira que entra, título parado e texto pequeno crescendo não acionam', () => {
+    assert.deepEqual(digitando('Uma forma', 'Uma forma que'), [])
+    assert.deepEqual(digitando('Uma forma', 'Uma forma'), [])
+    const pequeno = (texto) => bloco(texto, { id: 8, ...meio })
+    assert.deepEqual(da('T1', avaliarSlide([amostra([pequeno('Uma for')], { seguinte: leitura([pequeno('Uma forma')]) })])), [])
+  })
+})
