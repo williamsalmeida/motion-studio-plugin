@@ -81,7 +81,7 @@ Mudanças em relação ao `lint.mjs` original (gate G5, verificador de slide):
   original.
 - **Tamanho de texto:** "pequeno" é abaixo de 56 px num quadro de 1080 p,
   medido no lado curto (vale para 16:9 e 9:16), no lugar de 4 % da altura
-  (C1, C5, C7) e de 4,5 % (C2, a linha de rótulos do C6 e a versão do C4).
+  (C1, C5, C7 e a versão do C4) e de 4,5 % (C2 e a linha de rótulos do C6).
   O contador de capítulo e o metadado de produção mantêm o teto do original
   (6 % da altura de um quadro de 1080 p, 64,8 px), e o "01" solto exige texto
   pequeno. Título continua a partir de 5 % da altura (54 px em 1080 p).
