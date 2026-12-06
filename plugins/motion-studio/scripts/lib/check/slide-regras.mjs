@@ -80,11 +80,85 @@ export const RX = {
 /** C3: maior tamanho de um contador (0,06 da altura no original = 64,8 px em 1080 p). */
 const CONTADOR_MAX_PX = 0.06 * 1080
 
+/** Título: 5 % da altura de um quadro de 1080 p (54 px) ou mais, como no original. */
+const TITULO_MIN_PX = 0.05 * 1080
+
 /** Quantas letras o texto tem (com acento). */
 const letras = (texto) => texto.replace(/[^\p{L}]/gu, '').length
 
 /** Número com vírgula decimal, duas casas ("0,12"). */
 const decimal = (v) => v.toFixed(2).replace('.', ',')
+
+/** Fração como porcentagem inteira ("62 %"). */
+const pct = (v) => `${Math.round(v * 100)} %`
+
+/** Pixels do quadro por pixel de um quadro de 1080 p (lado curto). */
+export const escala = ({ W, H }) => Math.min(W, H) / 1080
+
+/** Forma fora de mídia, legenda, UI do produto e cartões: as que as regras de layout olham. */
+export const formaLivre = (s) => !s.midia && !s.superficie && !s.propriaSuperficie && !s.marca
+
+/**
+ * Pares de linha pequena logo acima de um título, alinhados pela esquerda ou
+ * pelo centro, os dois parados. Usado em C7 e como evidência em D1.
+ * @returns {Array<{ linha: Bloco, titulo: Bloco }>}
+ */
+export function linhasSobreTitulo(leitura, seguinte) {
+  const soltos = livres(leitura)
+  const pares = []
+  for (const linha of soltos) {
+    if (!pequeno(linha, leitura)) continue
+    for (const titulo of soltos) {
+      if (titulo === linha || titulo.fs < 2 * linha.fs || tamanho1080(titulo, leitura) < TITULO_MIN_PX) continue
+      const vao = titulo.y0 - linha.y1
+      if (!(vao > -0.01 && vao < 0.06)) continue
+      const alinhados = Math.abs(linha.x0 - titulo.x0) < 0.02 || Math.abs(centro(linha).cx - centro(titulo).cx) < 0.02
+      if (alinhados && estavel(linha, seguinte) && estavel(titulo, seguinte)) pares.push({ linha, titulo })
+    }
+  }
+  return pares
+}
+
+/** C6, faixas e fios: forma larga no alto ou embaixo. */
+function barrasDeBorda(leitura) {
+  return leitura.formas.filter(formaLivre).flatMap((forma) => {
+    const w = forma.x1 - forma.x0
+    const h = forma.y1 - forma.y0
+    const { cy } = centro(forma)
+    const lado = cy < 0.5 ? 'no alto' : 'embaixo'
+    const faixa = cy < 0.12 || cy > 0.88
+    const perto = cy < 0.14 || cy > 0.86
+    if (w >= 0.6 && h <= 0.14 && faixa && (forma.alfa >= 0.1 || forma.borda) && !(w >= 0.9 && h >= 0.9)) {
+      return [{ forma, chave: `faixa ${forma.id}`, nota: `faixa de ${pct(w)} da largura ${lado} (${forma.alfa >= 0.1 ? 'preenchida' : 'com borda'})` }]
+    }
+    if (w >= 0.5 && forma.h <= 4 * escala(leitura) && perto) return [{ forma, chave: `fio ${forma.id}`, nota: `fio de ${pct(w)} da largura ${lado}` }]
+    return []
+  })
+}
+
+/** C6, linha de rótulos: texto pequeno e parado nas duas pontas da mesma linha, no alto ou embaixo. */
+function linhasDeBorda(leitura, seguinte) {
+  const achados = []
+  for (const [lado, naFaixa] of [
+    ['no alto', (cy) => cy < 0.12],
+    ['embaixo', (cy) => cy > 0.88],
+  ]) {
+    const linha = livres(leitura).filter((b) => pequeno(b, leitura) && naFaixa(centro(b).cy))
+    const esquerda = linha.filter((b) => centro(b).cx < 0.35)
+    const direita = linha.filter((b) => centro(b).cx > 0.65)
+    for (const a of esquerda) {
+      for (const c of direita) {
+        if (Math.abs(centro(a).cy - centro(c).cy) >= 0.03 || !estavel(a, seguinte) || !estavel(c, seguinte)) continue
+        achados.push({
+          texto: `${a.texto} | ${c.texto}`,
+          caixa: { x0: a.x0, y0: Math.min(a.y0, c.y0), x1: c.x1, y1: Math.max(a.y1, c.y1) },
+          nota: `rótulos pequenos à esquerda e à direita na mesma linha, ${lado}`,
+        })
+      }
+    }
+  }
+  return achados
+}
 
 /** @type {Regra[]} */
 export const REGRAS_DO_SLIDE = [
@@ -140,6 +214,25 @@ export const REGRAS_DO_SLIDE = [
       livres(leitura)
         .filter((b) => b.mono && pequeno(b, leitura))
         .map((bloco) => ({ bloco })),
+  },
+  {
+    // C6: faixa ou fio de largura cheia no alto ou embaixo, ou rótulos pequenos
+    // nas duas pontas da mesma linha (cabeçalho e rodapé de página).
+    id: 'C6',
+    nome: 'barra de cabeçalho ou rodapé',
+    avaliar: ({ leitura, seguinte }) => [...barrasDeBorda(leitura), ...linhasDeBorda(leitura, seguinte)],
+  },
+  {
+    // C7: linha pequena logo acima do título (o "sobretítulo" de slide).
+    id: 'C7',
+    nome: 'linha pequena sobre título',
+    avaliar: ({ leitura, seguinte }) =>
+      linhasSobreTitulo(leitura, seguinte).map(({ linha, titulo }) => ({
+        bloco: linha,
+        chave: `${linha.texto}\u0000${titulo.texto}`,
+        caixa: { x0: Math.min(linha.x0, titulo.x0), y0: linha.y0, x1: Math.max(linha.x1, titulo.x1), y1: titulo.y1 },
+        nota: `sobre o título "${titulo.texto}"`,
+      })),
   },
 ]
 

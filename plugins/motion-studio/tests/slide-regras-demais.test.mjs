@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { avaliarSlide } from '../scripts/lib/check/slide-regras.mjs'
-import { amostra, bloco, da } from './apoio/slide.mjs'
+import { amostra, bloco, da, forma, leitura } from './apoio/slide.mjs'
 
 /** Achados de uma regra numa amostra parada com estes blocos (e formas). */
 const em = (regra, blocos, opcoes) => da(regra, avaliarSlide([amostra(blocos, opcoes)]))
@@ -51,5 +51,73 @@ describe('microtexto mono (C5)', () => {
   test('mono grande ou texto pequeno sem mono não aciona', () => {
     assert.deepEqual(em('C5', [bloco('npm i acme', { ...meio, mono: true, px: 64 })]), [])
     assert.deepEqual(em('C5', [bloco('build 2f9c1', meio)]), [])
+  })
+})
+
+describe('barra de cabeçalho ou rodapé (C6)', () => {
+  /** Achados de C6 numa amostra só com formas. */
+  const barras = (formas) => avaliarSlide([amostra([], { formas })]).filter((a) => a.regra === 'C6')
+
+  test('faixa preenchida de largura cheia no alto aciona, com a posição e a nota', () => {
+    const achados = barras([forma({ x: 0, y: 0, w: 1920, h: 90, alfa: 0.9 })])
+    assert.equal(achados.length, 1)
+    assert.equal(achados[0].posicao, 'no alto no centro')
+    assert.match(achados[0].nota, /faixa .* no alto \(preenchida\)/)
+    assert.match(achados[0].texto, /^<div#f\d+>$/)
+  })
+
+  test('fio fino de meia largura embaixo aciona', () => {
+    const achados = barras([forma({ x: 200, y: 1000, w: 1100, h: 2, alfa: 0.8 })])
+    assert.equal(achados.length, 1)
+    assert.match(achados[0].nota, /fio .* embaixo/)
+  })
+
+  test('rótulos pequenos à esquerda e à direita na mesma linha do rodapé acionam', () => {
+    const achados = avaliarSlide([amostra([bloco('Acme', { x: 300, y: 1010 }), bloco('Lançamento', { x: 1400, y: 1012 })])]).filter((a) => a.regra === 'C6')
+    assert.deepEqual(da('C6', achados), ['C6 Acme | Lançamento'])
+    assert.match(achados[0].nota, /esquerda e à direita/)
+  })
+
+  test('faixa no meio, faixa estreita, fundo cheio, mídia e cartão não acionam', () => {
+    assert.deepEqual(barras([forma({ x: 0, y: 480, w: 1920, h: 90 })]), [])
+    assert.deepEqual(barras([forma({ x: 0, y: 0, w: 600, h: 90 })]), [])
+    assert.deepEqual(barras([forma({ x: 0, y: 0, w: 1920, h: 1080 })]), [])
+    assert.deepEqual(barras([forma({ x: 0, y: 0, w: 1920, h: 90, midia: true })]), [])
+    assert.deepEqual(barras([forma({ x: 0, y: 0, w: 1920, h: 90, propriaSuperficie: true })]), [])
+    assert.deepEqual(barras([forma({ x: 0, y: 0, w: 1920, h: 90, alfa: 0.05 })]), [])
+  })
+
+  test('rótulos do rodapé que não estão parados não acionam a linha', () => {
+    const blocos = [bloco('Acme', { x: 300, y: 1010 }), bloco('Lançamento', { x: 1400, y: 1012 })]
+    const seguinte = leitura([bloco('Acme', { x: 380, y: 1010 }), bloco('Lançamento', { x: 1400, y: 1012 })])
+    assert.deepEqual(da('C6', avaliarSlide([amostra(blocos, { seguinte })])), [])
+  })
+})
+
+describe('linha pequena sobre título (C7)', () => {
+  const kicker = (resto = {}) => bloco('NOVO RECURSO', { x: 300, y: 400, px: 30, ...resto })
+  const titulo = (resto = {}) => bloco('Uma forma que muda', { x: 300, y: 450, w: 1200, px: 96, ...resto })
+
+  test('texto pequeno logo acima de um título, alinhado à esquerda, aciona com o título na nota', () => {
+    const achados = avaliarSlide([amostra([kicker(), titulo()])]).filter((a) => a.regra === 'C7')
+    assert.deepEqual(da('C7', achados), ['C7 NOVO RECURSO'])
+    assert.match(achados[0].nota, /sobre o título "Uma forma que muda"/)
+    assert.ok(achados[0].caixa.y1 > 0.5, JSON.stringify(achados[0].caixa))
+  })
+
+  test('centrados um sobre o outro também aciona', () => {
+    assert.deepEqual(em('C7', [kicker({ x: 860 }), titulo({ x: 360 })]), ['C7 NOVO RECURSO'])
+  })
+
+  test('longe do título, desalinhado, título pequeno ou rótulo grande não aciona', () => {
+    assert.deepEqual(em('C7', [kicker({ y: 200 }), titulo()]), [])
+    assert.deepEqual(em('C7', [kicker({ x: 900 }), titulo()]), [])
+    assert.deepEqual(em('C7', [kicker(), titulo({ px: 50 })]), [])
+    assert.deepEqual(em('C7', [kicker({ px: 60 }), titulo({ px: 130 })]), [])
+  })
+
+  test('linha sobre título em movimento não aciona', () => {
+    const seguinte = leitura([kicker({ y: 380 }), titulo()])
+    assert.deepEqual(da('C7', avaliarSlide([amostra([kicker(), titulo()], { seguinte })])), [])
   })
 })
