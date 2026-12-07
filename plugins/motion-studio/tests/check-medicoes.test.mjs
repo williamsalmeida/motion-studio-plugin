@@ -89,9 +89,11 @@ describe('final', () => {
     assert.match(r.resumo, /de 1,0\d s \(b2,1\) até o fim/)
   })
 
-  test('só avisa quando termina em movimento (parado < 0,6 s)', () => {
+  test('só avisa quando termina em movimento (parado < 0,6 s), dizendo o que fazer se não for de propósito', () => {
     const r = medirFinal(analisarQuadros(movendo(60)))
     assert.equal(r.estado, 'aviso')
+    assert.match(r.resumo, /^parado só 0,0\d s no fim \(menos de 0,6 s\): o filme corta ainda em movimento\. Se não for de propósito, segure o último plano por 0,6–1,4 s$/)
+    assert.doesNotMatch(r.resumo, /termina em movimento \(certo/)
   })
 
   test('deriva lenta conta como parada, de propósito', () => {
@@ -125,6 +127,18 @@ describe('video', () => {
     assert.equal(r.estado, 'ok', r.resumo)
     assert.match(r.resumo, /-14,1 LUFS, pico -2,3 dBTP/)
     assert.equal(r.numeros.pico, -2.3)
+  })
+
+  test('os números dizem que os quadros contados são amostras a 30 fps, não os quadros do arquivo', () => {
+    const r = medir()
+    assert.equal(r.numeros.quadros, undefined)
+    assert.deepEqual(r.numeros.amostras, { fps: 30, quadros: 60, comConteudo: 60, comMudanca: 59 })
+    assert.equal(r.numeros.fps, 60)
+  })
+
+  test('vídeo parado diz que conta amostras a 30 fps', () => {
+    const r = medir({ analise: analisarQuadros(repete(textura(3), 60)) })
+    assert.match(r.resumo, /só 0 de 59 amostras mudam \(vídeo amostrado a 30 fps\)/)
   })
 
   test('pico de −1,5 dBTP exato ainda passa', () => {

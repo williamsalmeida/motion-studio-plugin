@@ -13,7 +13,7 @@ import { num, resultado, seg } from './resultado.mjs'
 export const MUDANCA_MIN = 0.35
 /** Acima disso, o final parado falha. */
 export const FINAL_MAX_S = 1.4
-/** Abaixo disso, o filme termina em movimento: só um aviso (certo quando é intencional). */
+/** Abaixo disso, o filme corta ainda em movimento: só um aviso (certo quando é de propósito, como num loop). */
 export const FINAL_AVISO_S = 0.6
 
 /**
@@ -46,6 +46,8 @@ export function medirFinal(a, relogio = null) {
         'Encurte o fecho (menos batidas na última cena) ou adiante a saída; deriva lenta não conta como movimento.',
     })
   }
-  if (parado < FINAL_AVISO_S) return resultado('aviso', `parado ${seg(parado)} no fim: termina em movimento (certo quando é intencional)`, { numeros })
+  if (parado < FINAL_AVISO_S) {
+    return resultado('aviso', `parado só ${seg(parado)} no fim (menos de ${num(FINAL_AVISO_S, 1)} s): o filme corta ainda em movimento. Se não for de propósito, segure o último plano por ${num(FINAL_AVISO_S, 1)}–${num(FINAL_MAX_S, 1)} s`, { numeros })
+  }
   return resultado('ok', `parado ${seg(parado)} no fim (${num(FINAL_AVISO_S, 1)}–${num(FINAL_MAX_S, 1)} s)`, { numeros })
 }

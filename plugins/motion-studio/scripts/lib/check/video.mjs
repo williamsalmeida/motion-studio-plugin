@@ -75,13 +75,15 @@ export function medirVideo({ analise: a, sonda, lufs, pico = null, esperado, est
   const problemas = []
   const falha = (texto, como) => problemas.push({ falha: texto, como })
 
+  // A luma vem amostrada a a.fps (30), não quadro a quadro: os números dizem "amostras".
+  const amostrado = `vídeo amostrado a ${a.fps} fps`
   const comConteudo = a.desvio.filter((d) => d >= CHAPADO_DESVIO).length
   if (a.n === 0 || comConteudo < Math.max(1, CONTEUDO_MIN * a.n) || Math.max(...a.media) < PRETO_MAX) {
-    falha(`sem conteúdo: só ${comConteudo} de ${a.n} quadros têm imagem`, 'confira o render: a página pode não ter carregado (stills do filme mostram o mesmo?).')
+    falha(`sem conteúdo: só ${comConteudo} de ${a.n} amostras têm imagem (${amostrado})`, 'confira o render: a página pode não ter carregado (stills do filme mostram o mesmo?).')
   }
   const comMudanca = a.diferenca.slice(1).filter((d) => d >= MUDANCA_MIN).length
   if (a.n > 1 && comMudanca < Math.max(2, MOVIMENTO_MIN * (a.n - 1))) {
-    falha(`não se move: só ${comMudanca} de ${a.n - 1} quadros mudam`, 'confira se o seek(t) da página anima: um vídeo parado é um render quebrado.')
+    falha(`não se move: só ${comMudanca} de ${a.n - 1} amostras mudam (${amostrado})`, 'confira se o seek(t) da página anima: um vídeo parado é um render quebrado.')
   }
   if (Math.abs(sonda.duracao - esperado.duracao) > DURACAO_TOL_S) {
     falha(
@@ -128,9 +130,7 @@ export function medirVideo({ analise: a, sonda, lufs, pico = null, esperado, est
   }
 
   const numeros = {
-    quadros: a.n,
-    comConteudo,
-    comMudanca,
+    amostras: { fps: a.fps, quadros: a.n, comConteudo, comMudanca },
     duracao: sonda.duracao,
     largura: sonda.largura,
     altura: sonda.altura,
