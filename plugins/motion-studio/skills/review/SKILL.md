@@ -59,10 +59,14 @@ ciclo.
 ## Página de revisão
 
 1. Copie `review-template.html` (nesta pasta) para
-   `out/<id>/review/index.html` e preencha os campos `{{…}}`.
-2. Guarde as mídias da rodada em `out/<id>/review/rN/`: animatic
-   (`render.mjs animatic --tag rN`), prévias, `mix.m4a`, folha de contato e
-   quadros.
+   `out/<id>/review/index.html` e preencha os campos `{{…}}`. Apague os
+   blocos que não são da fase; cada um diz a sua.
+2. Guarde as mídias da rodada em `out/<id>/review/rN/`:
+   - estilo: os quadros A/B de cada bloco-chave;
+   - voz: as amostras do teste de vozes;
+   - do animatic em diante: o animatic de cada formato
+     (`render.mjs animatic --tag rN` grava `animatic-<fmt>.mp4`), as prévias,
+     `mix.m4a` e a folha de contato.
 3. A página abre com o bloco **Decidir nesta rodada**. Ele traz o portão
    (`motion-production status <id>`) e as perguntas numeradas.
 4. As decisões vêm de `motion-production relatorio <id>`. Rodadas anteriores
