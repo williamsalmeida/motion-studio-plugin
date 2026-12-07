@@ -141,6 +141,8 @@ export const SUBTITLES = VO.blocks
 export function makeBeatClock(measured) {
   const grid = Array.isArray(measured) && measured.length >= 2 ? measured : null
   return (n) => {
+    // A batida 0 é o quadro 0: o grid medido começa alguns ms depois e deixaria o 1º quadro vazio.
+    if (n <= 0) return 0
     if (!grid) return n * BEAT
     const i = Math.max(0, Math.min(grid.length - 2, Math.floor(n)))
     return grid[i] + (n - i) * (grid[i + 1] - grid[i])
