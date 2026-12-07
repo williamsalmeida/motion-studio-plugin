@@ -36,7 +36,8 @@ test('gancho: algo acontece nos 2 primeiros segundos', () => {
 })
 
 test(`nunca mais que RITMO_MAX_S (${RITMO_MAX_S} s) sem nada novo`, () => {
-  // Só entre momentos: o quadro final pode respirar até o fim do filme.
+  // Só entre momentos. O fim do filme não respira parado: quem cobra é o
+  // motion-check (medição final, no máximo 1,4 s parado no fim).
   const ts = momentos()
   const parados = []
   for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] > RITMO_MAX_S) parados.push(`${ts[i - 1].toFixed(2)}→${ts[i].toFixed(2)} s`)

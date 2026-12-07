@@ -9,6 +9,9 @@ const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scrip
 const { DECISOES, fasesDo, FASES } = await import(pathToFileURL(path.join(LIB, 'catalog.mjs')).href)
 const E = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { pedidoDeChave, temChaveElevenLabs } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
+const { liberar, linhasDasVerificacoes, MODO_FINAL, MODO_REVISAO, modoDaFase } = await import(pathToFileURL(path.join(LIB, 'verificacoes.mjs')).href)
+const { lerTimeline, renderFinalPadrao } = await import(pathToFileURL(path.join(LIB, 'check', 'filme.mjs')).href)
+const { marcaDoArquivo, marcaDosFontes } = await import(pathToFileURL(path.join(LIB, 'check', 'marca.mjs')).href)
 
 const AJUDA = `motion-production <comando> [...]
 
@@ -17,7 +20,11 @@ const AJUDA = `motion-production <comando> [...]
   novo <id> [--titulo "..."] [--narrado]    cria films/<id>/production.json
   decidir <id> <chave> <valor> [--dono usuario|agente|delegado] [--porque "..."] [--fase <fase>]
   aprovar <id> <fase> --nota "<palavras do usuário>"
-  concluir <id> render|entrega [--nota "..."]
+                                            animatic exige motion-check <id> sem falha nos fontes atuais
+  concluir <id> render|entrega [--nota "..."]   render exige motion-check <id> --final sem falha
+  liberar <id> --modo revisao|final --medicao video|vazios|final --nota "<palavras do usuário>" [--formato <fmt>]
+                                            alarme falso: vale só para a versão verificada; --formato
+                                            é obrigatório quando o filme tem mais de um
   rodada <id> --fase <fase> --pedido "..." [--pedido "..."]
   portao <id> previa|final                  sai com 0 (liberado) ou 3 (bloqueado)
   relatorio <id>                            Markdown: decisões do usuário, minhas, rodadas
@@ -77,7 +84,55 @@ function statusDe(estado) {
   linhas.push(caminho.join('  '))
   const ultima = estado.rodadas.at(-1)
   if (ultima) linhas.push(`rodada ${ultima.n} (a partir de ${ultima.fase}): ${ultima.pedidos.join('; ')}`)
+  linhas.push(...linhasDasVerificacoes(estado))
   return linhas.join('\n')
+}
+
+/**
+ * Formatos do filme: os de FORMATS na timeline, ou `semTimeline` quando ela
+ * não é legível (filme fora do contrato).
+ * @param {string[]} [semTimeline]
+ * @returns {Promise<string[]>}
+ */
+async function formatosDoFilme(estudio, id, semTimeline = []) {
+  const timeline = await lerTimeline(estudio, id)
+  return timeline.ok ? Object.keys(timeline.formatos) : semTimeline
+}
+
+/** Formatos já verificados num modo. */
+const verificadosNo = (estado, modo) => estado.verificacoes?.[modo]?.formatos ?? {}
+
+/**
+ * Marca atual (sha1) do arquivo de cada formato do filme, para o bloqueio de
+ * `concluir render`: o arquivo que a verificação final mediu, ou o render
+ * padrão quando o formato ainda não foi verificado. Sem timeline legível, os
+ * formatos são os já verificados.
+ */
+async function marcasDoRender(estudio, estado) {
+  const verificados = verificadosNo(estado, MODO_FINAL)
+  const formatos = await formatosDoFilme(estudio, estado.filme, Object.keys(verificados))
+  const marcaDe = (fmt) => marcaDoArquivo(path.resolve(estudio, verificados[fmt]?.arquivo ?? renderFinalPadrao(estado.filme, fmt)))
+  return Object.fromEntries(await Promise.all(formatos.map(async (fmt) => [fmt, await marcaDe(fmt)])))
+}
+
+/**
+ * Marca atual dos fontes do filme em cada formato, para o bloqueio de
+ * `aprovar animatic`: a mesma em todos (o sha1 de films/<id>/ e assets/<id>/).
+ * Sem timeline legível, os formatos são os já verificados na revisão.
+ */
+async function marcasDosFontes(estudio, estado) {
+  const formatos = await formatosDoFilme(estudio, estado.filme, Object.keys(verificadosNo(estado, MODO_REVISAO)))
+  const marca = await marcaDosFontes(estudio, estado.filme)
+  return Object.fromEntries(formatos.map((fmt) => [fmt, marca]))
+}
+
+/** Como o CLI calcula as marcas atuais que cada modo confere. */
+const MARCAS_DO_MODO = { [MODO_REVISAO]: marcasDosFontes, [MODO_FINAL]: marcasDoRender }
+
+/** Marcas atuais para a fase que exige verificação (animatic, render); undefined nas outras. */
+async function marcasDaFase(estudio, estado, fase) {
+  const modo = modoDaFase(fase)
+  return modo ? MARCAS_DO_MODO[modo](estudio, estado) : undefined
 }
 
 async function main() {
@@ -149,11 +204,20 @@ async function main() {
     }
     case 'aprovar': {
       const fase = precisa(args[1], 'fase')
-      return grava(E.aprovar(estado, { fase, nota: flags.nota, em }), `aprovado ${fase}`)
+      const marcasAtuais = await marcasDaFase(estudio, estado, fase)
+      return grava(E.aprovar(estado, { fase, nota: flags.nota, em, marcasAtuais }), `aprovado ${fase}`)
     }
     case 'concluir': {
       const fase = precisa(args[1], 'render|entrega')
-      return grava(E.concluir(estado, { fase, nota: flags.nota, em }), `concluído ${fase}`)
+      const marcasAtuais = await marcasDaFase(estudio, estado, fase)
+      return grava(E.concluir(estado, { fase, nota: flags.nota, em, marcasAtuais }), `concluído ${fase}`)
+    }
+    case 'liberar': {
+      const modo = precisa(flags.modo, '--modo')
+      const medicao = precisa(flags.medicao, '--medicao')
+      const novo = liberar(estado, { modo, formato: flags.formato, medicao, nota: flags.nota, em, formatosDoFilme: await formatosDoFilme(estudio, id) })
+      const l = novo.liberacoes.at(-1)
+      return grava(novo, `liberado ${l.medicao} (${l.modo}, ${l.formato}) para a versão verificada: "${l.nota}"`)
     }
     case 'rodada':
       return grava(E.abrirRodada(estado, { fase: precisa(flags.fase, '--fase'), pedidos: flags.pedido, em }), 'rodada aberta; as aprovações a partir dessa fase caíram')

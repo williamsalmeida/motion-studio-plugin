@@ -43,9 +43,15 @@ de revisão sem o estilo aprovado.
 | roteiro | Escreve o `SCRIPT.md`: texto, blocos com tela, som e leitura, e o que é real ou inventado. | `motion-studio:direction`, `motion-studio:copywriting`, `motion-studio:writing` | o SCRIPT.md |
 | estilo | Captura a UI real e monta quadros estáticos de 2 direções (A/B), um por bloco-chave. Antes da aprovação, nenhum vídeo. | `motion-studio:ui-capture`, `motion-studio:direction`, `motion-studio:scenes`, `frontend-design`, `dataviz` | os quadros A/B na página de revisão |
 | voz (só narrado) | Testa 3–4 vozes no mesmo trecho e informa o custo em caracteres. | `motion-studio:narration` | o teste de vozes |
-| animatic | Anima as cenas, gera a trilha e a voz, roda o ciclo de qualidade até 8+ e monta a revisão. | `motion-studio:scenes`, `motion-studio:soundtrack`, `motion-studio:review` | página de revisão com animatic, prévias e notas |
-| render | Faz o render final e verifica o arquivo. | `motion-studio:review` | (sem portão) |
+| animatic | Anima as cenas, gera a trilha e a voz, mede com `motion-check <id>`, roda o ciclo de qualidade até 17 pontos ou mais e monta a revisão. | `motion-studio:scenes`, `motion-studio:soundtrack`, `motion-studio:review` | página de revisão com animatic, prévias, a rubrica e as medições |
+| render | Faz o render final e mede o arquivo com `motion-check <id> --final`. | `motion-studio:review` | (sem portão) |
 | entrega | Copia para o destino, arquiva a versão anterior e atualiza o README e a memória. | `motion-studio:writing` | (sem portão) |
+
+A partir do animatic, o filme é medido. `aprovar <id> animatic` recusa
+enquanto a última verificação de revisão tiver falha bloqueante (`video`,
+`vazios` ou `final`) sem liberação, ou se os arquivos do filme mudaram
+depois dela. `concluir <id> render` faz o mesmo com o modo final. Alarme
+falso só se libera com as palavras do usuário (`motion-production liberar`).
 
 A técnica é decidida no briefing, junto com o objetivo:
 
@@ -120,4 +126,6 @@ Entregue, nesta ordem:
 | "Eu escolho a métrica/CTA e depois ele troca" | Métrica e CTA são decisões do usuário. Pergunte, ou registre como delegado. |
 | "Regero toda a voz para emendar melhor" | Gere só o bloco que mudou. O `--force` gasta cota e troca takes aprovados. |
 | "Mostro o vídeo, os quadros são lentos de montar" | Antes do estilo aprovado, mostre só quadros estáticos. |
+| "O motion-check passou, então está bom" | As medições são condição necessária. Rode a rubrica do revisor e só mostre com 17 pontos ou mais. |
+| "É alarme falso, libero e sigo" | Mostre o achado ao usuário. Só a resposta dele vira `--nota` do `liberar`. |
 | "Pulo a folha de contato, o render já diz tudo" | Rode o ciclo de `motion-studio:review` antes de mostrar qualquer coisa. |

@@ -46,6 +46,11 @@ técnico e visual do estúdio.
   a imagem chega meia batida antes da voz.
 - `node --test films/<id>/tests/*.test.mjs` cobra seções contíguas, gancho
   nos 2 primeiros segundos e o intervalo máximo sem novidade (`RITMO_MAX_S`).
+- O filme termina em movimento. O último movimento visível acaba a no máximo
+  ~1 s do fim (o `motion-check` falha acima de 1,4 s). O fecho é curto: o
+  kit põe o último evento 2 batidas antes do fim e, no narrado, na última
+  palavra, com 1 a 2 batidas de cauda. Deriva lenta e elemento fino (um fio)
+  não contam como movimento.
 
 | Tipo de peça | Novidade na tela | Outras metas |
 |---|---|---|
@@ -70,6 +75,23 @@ técnico e visual do estúdio.
 - Lente sobre UI real: recorte só do elemento, com alfa. Recorte só de texto
   vai numa placa branca com respiro.
 - Legenda com fundo só sob o texto.
+
+## Marcas para o verificador de slide
+
+O `motion-check` lê a página do filme e aponta o que tem cara de slide:
+rótulo de canto, contador de capítulo, título à esquerda com cartão ao lado,
+cartão de UI genérico. Interface e legenda seguem outras regras: marque-as
+no elemento que as contém (`el.dataset.ui = ''` ou o atributo no HTML):
+
+| Atributo | Quando usar | O que muda no verificador |
+|---|---|---|
+| `data-ui` | UI do produto redesenhada em DOM pela cena | fica fora de todas as regras, menos a do cartão de UI genérico (V5) |
+| `data-ui="captured"` | contêiner da UI real capturada (`motion-studio:ui-capture`) | fica fora de todas, inclusive do V5 |
+| `data-legenda` | legenda da narração | fica fora de tudo; o `lib/subtitles.js` do kit já marca |
+
+Marque só o que é interface ou legenda. Um título marcado como `data-ui`
+esconde um slide da medição, e o revisor aponta isso como problema real.
+Texto dentro de `<img>` ou `<canvas>` não aparece para o verificador.
 
 ## Kit (`films/<id>/lib`)
 

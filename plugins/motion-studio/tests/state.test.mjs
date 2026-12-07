@@ -1,23 +1,29 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { decisoesDa } from '../scripts/lib/catalog.mjs'
 import { abrirRodada, aprovar, concluir, criarProducao, decidir, ErroProducao, faseAtual, pendencias, portao, relatorio } from '../scripts/lib/state.mjs'
+import { aprovarFase, responder } from './apoio/producao.mjs'
+import { registrarVerificacao } from '../scripts/lib/verificacoes.mjs'
 
 const EM = '2026-10-19 10:00'
 const novo = (narrado = false) => criarProducao({ id: 'teste', titulo: 'Teste', narrado, em: EM })
-
-/** Responde todas as decisões do usuário de uma fase. */
-const responder = (estado, fase) => decisoesDa(fase, estado.narrado).reduce((e, d) => decidir(e, { chave: d.chave, valor: d.chave === 'narracao' ? (e.narrado ? 'narrado' : 'sem narração') : `valor de ${d.chave}`, em: EM }), estado)
 
 /** Leva o filme até a aprovação de `ate` (inclusive). */
 function avancar(estado, ate) {
   let e = estado
   for (const fase of ['briefing', 'roteiro', 'estilo', ...(e.narrado ? ['voz'] : []), 'animatic']) {
-    e = aprovar(responder(e, fase), { fase, nota: 'ok', em: EM })
+    e = aprovarFase(responder(e, fase, { em: EM }), { fase, nota: 'ok', em: EM })
     if (fase === ate) return e
   }
   return e
+}
+
+/** Registra uma verificação final boa e conclui o render (a regra do bloqueio está em verificacoes.test.mjs). */
+function renderizar(estado) {
+  const medicoes = Object.fromEntries(['video', 'vazios', 'final'].map((m) => [m, { estado: 'ok', resumo: 'ok' }]))
+  const formatos = { '16x9': { marca: 'c'.repeat(40), arquivo: 'out/teste/teste-16x9.mp4', medicoes, relatorio: 'out/teste/check/final-16x9.json' } }
+  const verificado = registrarVerificacao(estado, { modo: 'final', em: EM, perfil: 'filme', formatos })
+  return concluir(verificado, { fase: 'render', em: EM, marcasAtuais: { '16x9': 'c'.repeat(40) } })
 }
 
 describe('criarProducao', () => {
@@ -65,7 +71,7 @@ describe('decidir', () => {
 
 describe('aprovar', () => {
   test('exige a nota com as palavras do usuário', () => {
-    assert.throws(() => aprovar(responder(novo(), 'briefing'), { fase: 'briefing', nota: '', em: EM }), /--nota/)
+    assert.throws(() => aprovar(responder(novo(), 'briefing', { em: EM }), { fase: 'briefing', nota: '', em: EM }), /--nota/)
   })
   test('exige as decisões do usuário da fase', () => {
     assert.throws(() => aprovar(novo(), { fase: 'briefing', nota: 'ok', em: EM }), /faltam decisões/)
@@ -97,7 +103,7 @@ describe('portao', () => {
 
 describe('rodada', () => {
   test('derruba a aprovação da fase e das seguintes, e o render volta a exigir ok', () => {
-    const renderizado = concluir(avancar(novo(), 'animatic'), { fase: 'render', em: EM })
+    const renderizado = renderizar(avancar(novo(), 'animatic'))
     const r = abrirRodada(renderizado, { fase: 'animatic', pedidos: ['pôr o site na última tela'], em: EM })
     assert.equal(faseAtual(r), 'animatic')
     assert.equal(portao(r, 'final').ok, false)
@@ -115,7 +121,7 @@ describe('concluir', () => {
     assert.throws(() => concluir(avancar(novo(), 'estilo'), { fase: 'render', em: EM }), /animatic/)
   })
   test('entrega fecha o filme', () => {
-    const e = concluir(concluir(avancar(novo(), 'animatic'), { fase: 'render', em: EM }), { fase: 'entrega', em: EM })
+    const e = concluir(renderizar(avancar(novo(), 'animatic')), { fase: 'entrega', em: EM })
     assert.equal(faseAtual(e), 'concluido')
   })
 })

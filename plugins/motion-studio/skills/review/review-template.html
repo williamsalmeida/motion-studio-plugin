@@ -7,7 +7,8 @@
 <!--
   Modelo da página de revisão (plugin motion-studio). Copie para
   out/<id>/review/index.html e troque cada {{…}}. Mídias da rodada em rN/.
-  Use a fonte e a cor de destaque do filme, se quiser: só mude --acento.
+  Apague os blocos que não são da fase (cada um diz a sua). Use a fonte e a
+  cor de destaque do filme, se quiser: só mude --acento.
 -->
 <style>
   :root { --bg: #eef0f3; --ink: #14181f; --muted: #5b6472; --line: #d6dbe3; --card: #fff; --acento: #2f5bd3; }
@@ -15,20 +16,25 @@
     :root { --bg: #111418; --ink: #e9edf2; --muted: #9aa4b2; --line: #2a313a; --card: #1a1f26; }
   }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, -apple-system, sans-serif; }
-  main { max-width: 1200px; margin: 0 auto; padding: 48px 16px 96px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 48px 16px 96px; overflow-wrap: break-word; }
   h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.05; margin: 0 0 10px; letter-spacing: -0.02em; }
   h2 { font-size: 30px; margin: 56px 0 14px; padding-top: 20px; border-top: 2px solid var(--ink); }
   h3 { font-size: 21px; margin: 24px 0 8px; }
   .lead { font-size: 19px; max-width: 860px; }
   .ask { background: var(--card); border-left: 6px solid var(--acento); border-radius: 12px; padding: 16px 24px; margin: 24px 0; }
   .ask ol { margin: 6px 0 0; padding-left: 22px; }
-  img, video { width: 100%; display: block; border-radius: 10px; background: #000; }
+  img, video { width: 100%; max-height: 85vh; object-fit: contain; display: block; border-radius: 10px; background: #000; }
   figure { margin: 0; }
   figcaption { font-size: 15px; margin-top: 8px; color: var(--muted); }
   .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px; }
-  table { width: 100%; border-collapse: collapse; font-size: 15.5px; background: var(--card); border-radius: 10px; overflow: hidden; }
-  td, th { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  /* Tabelas cabem na tela: o texto quebra entre palavras (com hífen) e, se uma palavra não couber (um caminho longo), a tabela rola dentro da própria caixa, nunca a página. */
+  .tabela { overflow-x: auto; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; background: var(--card); }
+  td, th { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; hyphens: auto; }
+  code { overflow-wrap: anywhere; }
+  @media (max-width: 640px) { table { font-size: 14px; } td, th { padding: 8px; } }
   .audio { display: grid; grid-template-columns: minmax(0, 280px) 1fr; gap: 6px 20px; align-items: center; margin: 10px 0; }
+  .audio > * { min-width: 0; }
   @media (max-width: 640px) { .audio { grid-template-columns: 1fr; } }
   audio { width: 100%; }
   .muted { color: var(--muted); font-size: 15px; }
@@ -55,11 +61,24 @@
   </ul>
 
   <h2>2 · Prévia</h2>
-  <video controls preload="metadata" src="r{{N}}/animatic-16x9.mp4"></video>
+  <!-- Fase estilo: só os quadros A/B (nenhum vídeo antes da aprovação). Um par por bloco-chave. -->
+  <h3>Quadros A/B · {{BLOCO}}</h3>
+  <div class="grade">
+    <figure><img src="r{{N}}/{{QUADRO_A}}" alt="Direção A, {{BLOCO}}" /><figcaption><b>A · {{DIRECAO_A}}</b> · {{O_QUE_OLHAR}}</figcaption></figure>
+    <figure><img src="r{{N}}/{{QUADRO_B}}" alt="Direção B, {{BLOCO}}" /><figcaption><b>B · {{DIRECAO_B}}</b> · {{O_QUE_OLHAR}}</figcaption></figure>
+  </div>
+
+  <!-- Do animatic em diante: um vídeo por formato (render.mjs animatic --tag rN grava animatic-<fmt>.mp4). -->
+  <h3>Animatic · {{FORMATO}}</h3>
+  <video controls preload="metadata" src="r{{N}}/animatic-{{FORMATO}}.mp4"></video>
   <p class="muted">Animatic: um quadro por batida sobre o mix. Molas, cursor e câmera só aparecem contínuos nas prévias abaixo e no render final.</p>
   <div class="grade">
     <figure><video controls preload="none" src="r{{N}}/{{PREVIA}}.mp4"></video><figcaption><b>{{TRECHO}}</b> · {{O_QUE_OLHAR}}</figcaption></figure>
   </div>
+
+  <!-- Portão voz (só filme narrado): o mesmo trecho em cada voz testada, com o custo. -->
+  <h3>Teste de vozes</h3>
+  <div class="audio"><div><b>{{VOZ}} · {{VELOCIDADE}}</b><div class="muted">{{CARACTERES}} caracteres · {{O_QUE_OUVIR}}</div></div><audio controls preload="none" src="r{{N}}/{{AMOSTRA_DA_VOZ}}"></audio></div>
 
   <h3>Áudio</h3>
   <div class="audio"><div><b>Mix · {{DURACAO}}</b><div class="muted">{{VOZ}} + trilha em {{TOM}} a {{BPM}} BPM · −14 LUFS · medido, não ouvido</div></div><audio controls preload="none" src="r{{N}}/mix.m4a"></audio></div>
@@ -75,22 +94,63 @@
   <ul><li><b>{{CHAVE}}:</b> {{VALOR}}. {{PORQUE}}</li></ul>
 
   <h2>4 · Real ou inventado</h2>
-  <table>
+  <div class="tabela"><table>
     <tr><th>Elemento</th><th>Origem</th></tr>
     <tr><td>{{ELEMENTO}}</td><td>{{REAL_OU_INVENTADO_E_FONTE}}</td></tr>
-  </table>
+  </table></div>
 
   <h2>5 · Ciclo de qualidade</h2>
-  <table>
-    <tr><th>Eixo</th><th>Nota</th><th>O que sustenta a nota</th></tr>
-    <tr><td>Gancho nos 2 primeiros segundos</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Legibilidade no celular</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Qualidade do movimento</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Variedade</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Fidelidade à marca</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-    <tr><td>Sincronia do som</td><td class="nota">{{0-10}}</td><td>{{EVIDENCIA}}</td></tr>
-  </table>
-  <p class="muted">Testes de ritmo: {{OK}} · verify: {{OK}} · revisor independente: {{RESUMO}}</p>
+  <p class="lead">Rubrica de 20 pontos do revisor independente: <span class="nota">{{PONTOS}}/20</span>. {{PODE_MOSTRAR_OU_O_QUE_FALTA}}</p>
+  <!-- Nota: 17–20 mostra; 13–16 corrige os pontos que falharam; 12 ou menos reestrutura.
+       Bug bloqueante aberto limita a 14. Na fase de estilo, 13, 14, 15, 16 e 18 ficam n/a
+       e a nota é escalada para 20 (pontos × 20 / itens que se aplicam). -->
+  <div class="tabela"><table>
+    <tr><th>#</th><th>Ponto</th><th>0 ou 1</th><th>Evidência</th></tr>
+    <tr><td>1</td><td>Um sujeito focal</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>2</td><td>Uma coisa, desenhada</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>3</td><td>Cortes limpos</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>4</td><td>Legível ou ausente</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>5</td><td>Fundos limpos</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>6</td><td>Luz e material</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>7</td><td>Cor</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>8</td><td>Ofício de UI</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>9</td><td>Marcas</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>10</td><td>Tipo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>11</td><td>Uma história, um mundo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>12</td><td>Primeiro quadro com ideia</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>13</td><td>Emendas</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>14</td><td>Suave e sempre em movimento</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>15</td><td>Movimentos fortes e variados</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>16</td><td>Ritmo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>17</td><td>Variedade de composição</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>18</td><td>A câmera vai ao evento</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>19</td><td>O resultado e o espetáculo</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+    <tr><td>20</td><td>Final que serve ao formato</td><td class="nota">{{0|1|n/a}}</td><td>{{EVIDENCIA}}</td></tr>
+  </table></div>
+  <p class="muted">Bugs bloqueantes: {{NENHUM_OU_LISTA_COM_INSTANTE}} · testes de ritmo: {{OK}} · verify: {{OK}}</p>
+
+  <h3>Medições (motion-check)</h3>
+  <!-- Uma tabela por formato, de out/<id>/check/revisao-<fmt>.json (ou final-<fmt>.json no render). -->
+  <p class="muted">{{FORMATO}} · perfil {{PERFIL}} · {{EM}} · relatório <code>{{CAMINHO_DO_RELATORIO}}</code></p>
+  <div class="tabela"><table>
+    <tr><th>Medição</th><th>Estado</th><th>Resumo e números</th></tr>
+    <tr><td>video</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}}</td></tr>
+    <tr><td>vazios</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}}</td></tr>
+    <tr><td>final</td><td class="nota">{{ESTADO}}</td><td>{{RESUMO}} · parado {{S}} s no fim</td></tr>
+    <tr><td>movimento</td><td class="nota">{{ESTADO}}</td><td>{{N}} achados · fração parada {{X}} %</td></tr>
+    <tr><td>slide</td><td class="nota">{{ESTADO}}</td><td>{{N}} achados em {{AMOSTRAS}} amostras</td></tr>
+  </table></div>
+
+  <h3>Achados: real ou alarme falso</h3>
+  <!-- Um por linha, com a classificação do revisor. Achado real vira correção ou pergunta. -->
+  <div class="tabela"><table>
+    <tr><th>Achado</th><th>Instante</th><th>Real ou alarme falso</th><th>O que o quadro mostra</th></tr>
+    <tr><td>{{MOVIMENTO_OU_SLIDE}}: {{TIPO_OU_REGRA}}</td><td>{{T}} s (b{{N}})</td><td>{{REAL_OU_ALARME_FALSO}}</td><td>{{EVIDENCIA}}</td></tr>
+  </table></div>
+
+  <h3>Liberações desta rodada</h3>
+  <!-- De motion-production status <id>. Sem liberação, escreva "nenhuma". -->
+  <ul><li><b>{{MODO}} · {{FORMATO}} · {{MEDICAO}}:</b> "{{PALAVRAS_DO_USUARIO}}" ({{EM}})</li></ul>
 
   <h2>Rodadas anteriores</h2>
   <ul><li><a href="r{{N-1}}/">Rodada {{N-1}}</a>: {{RESUMO}}</li></ul>

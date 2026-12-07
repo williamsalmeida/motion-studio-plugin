@@ -7,11 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 
 import { translateOrNone } from '../kit/base/lib/dom.js'
+import { PULAR_SEM_FFMPEG } from './apoio/cli.mjs'
 
 const KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'kit', 'base')
 const tmp = (prefixo) => fs.mkdtempSync(path.join(os.tmpdir(), prefixo))
-const temFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0
-const semFfmpeg = temFfmpeg ? false : 'ffmpeg não está no PATH'
 
 describe('translateOrNone (transform que assenta em zero)', () => {
   test('deslocamento desprezível vira none, inclusive o -0 de uma mola assentada', () => {
@@ -25,7 +24,7 @@ describe('translateOrNone (transform que assenta em zero)', () => {
 })
 
 describe('render final', () => {
-  test('o vídeo sai marcado como BT.709 (primárias, transferência e matriz)', { skip: semFfmpeg }, () => {
+  test('o vídeo sai marcado como BT.709 (primárias, transferência e matriz)', { skip: PULAR_SEM_FFMPEG }, () => {
     // O mesmo -vf dos segmentos do render.mjs, aplicado a um PNG sem metadados de cor
     // (como o screenshot do Chromium).
     const fonte = fs.readFileSync(path.join(KIT, 'render.mjs'), 'utf8')
@@ -42,7 +41,7 @@ describe('render final', () => {
     assert.deepEqual(cor, { color_space: 'bt709', color_transfer: 'bt709', color_primaries: 'bt709' })
   })
 
-  test('o mix do kit fica em -14 LUFS e com pico de no máximo -1,5 dBTP depois do AAC', { skip: semFfmpeg, timeout: 240_000 }, () => {
+  test('o mix do kit fica em -14 LUFS e com pico de no máximo -1,5 dBTP depois do AAC', { skip: PULAR_SEM_FFMPEG, timeout: 240_000 }, () => {
     // Roda a trilha do kit (cenas de exemplo) numa cópia, codifica o mix em AAC como o
     // render final faz e mede loudness e pico verdadeiro.
     const dir = tmp('kit-som-')

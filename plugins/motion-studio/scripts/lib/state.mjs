@@ -6,6 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
+import { ErroProducao } from './erros.mjs'
+import { formatosDaLiberacao, linhasDasVerificacoes, mensagemDeRecusa, modoDaFase, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
+
+export { ErroProducao }
 
 export const VERSAO = 1
 export const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/
@@ -19,10 +23,11 @@ export const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/
  *   aprovacoes: Record<string, { em: string, nota: string }>,
  *   rodadas: Array<{ n: number, fase: string, pedidos: string[], em: string }>,
  *   marcos: Record<string, { em: string, nota?: string }>,
+ *   verificacoes?: import('./verificacoes.mjs').Verificacoes,
+ *   liberacoes?: import('./verificacoes.mjs').Liberacao[],
  * }} Producao
+ * `verificacoes` e `liberacoes` são opcionais: registros antigos sem eles continuam válidos.
  */
-
-export class ErroProducao extends Error {}
 
 /** Sobe a partir de `inicio` até achar a raiz do estúdio (a pasta que tem films/). */
 export function acharEstudio(inicio) {
@@ -63,6 +68,8 @@ function validar(dados, origem) {
   for (const [chave, d] of Object.entries(dados.decisoes)) {
     if (typeof d?.valor !== 'string' || !DONOS.includes(d?.dono)) throw new ErroProducao(`${origem}: decisão "${chave}" malformada`)
   }
+  validarVerificacoes(dados.verificacoes, origem)
+  validarLiberacoes(dados.liberacoes, origem)
   return dados
 }
 
@@ -121,11 +128,31 @@ export function pendencias(estado) {
 }
 
 /**
+ * Recusa a fase se ela exige uma verificação (animatic: revisão; render: final)
+ * que não libera. Quem calcula `marcasAtuais` é o CLI.
+ * @param {Producao} estado
+ * @param {{ acao: 'aprovar'|'concluir', fase: string, marcasAtuais?: Record<string, string|null> }} opcoes
+ */
+function exigirVerificacao(estado, { acao, fase, marcasAtuais }) {
+  const modo = modoDaFase(fase)
+  if (!modo) return
+  const pend = pendenciasDeVerificacao(estado, { modo, marcasAtuais: marcasAtuais ?? {} })
+  if (!pend.length) return
+  const formatos = formatosDaLiberacao(estado, modo, Object.keys(marcasAtuais ?? {}))
+  throw new ErroProducao(`${acao} ${fase} recusado: ${mensagemDeRecusa(estado.filme, modo, pend, { formatos })}`)
+}
+
+/**
  * Aprova um portão. Exige as aprovações anteriores, as decisões do usuário da
  * fase e a nota com as palavras do usuário (é a prova do ok).
+ * O animatic exige também a verificação de revisão: em cada formato do filme, a
+ * marca dos fontes igual à verificada e cada medição que bloqueia `ok` ou
+ * liberada. Quem calcula `marcasAtuais` ({ <fmt>: sha1 dos fontes }) é o CLI.
+ * @param {Producao} estado
+ * @param {{ fase: string, nota?: string, em: string, marcasAtuais?: Record<string, string|null> }} opcoes
  * @returns {Producao}
  */
-export function aprovar(estado, { fase, nota, em }) {
+export function aprovar(estado, { fase, nota, em, marcasAtuais }) {
   const def = fasePorId(fase)
   const ordem = fasesDo(estado.narrado)
   if (!def || !ordem.includes(def)) throw new ErroProducao(`fase "${fase}" não existe neste filme (${ordem.map((f) => f.id).join(' → ')})`)
@@ -135,16 +162,26 @@ export function aprovar(estado, { fase, nota, em }) {
   if (antes.length) throw new ErroProducao(`antes de "${fase}" falta aprovar: ${antes.map((f) => f.id).join(', ')}`)
   const faltam = decisoesDa(fase, estado.narrado).filter((d) => !estado.decisoes[d.chave])
   if (faltam.length) throw new ErroProducao(`faltam decisões do usuário em "${fase}": ${faltam.map((d) => `${d.chave} (${d.pergunta})`).join('; ')}`)
+  exigirVerificacao(estado, { acao: 'aprovar', fase, marcasAtuais })
   return { ...estado, aprovacoes: { ...estado.aprovacoes, [fase]: { em, nota: nota.trim() } } }
 }
 
-/** Marca render ou entrega como concluídos (exige o portão anterior aprovado). */
-export function concluir(estado, { fase, nota, em }) {
+/**
+ * Marca render ou entrega como concluídos (exige o portão anterior aprovado).
+ * O render exige também a verificação final: em cada formato do filme, a marca
+ * do arquivo atual igual à medida e cada medição que bloqueia `ok`. Quem calcula
+ * `marcasAtuais` ({ <fmt>: sha1 | null }) é o CLI.
+ * @param {Producao} estado
+ * @param {{ fase: string, nota?: string, em: string, marcasAtuais?: Record<string, string|null> }} opcoes
+ * @returns {Producao}
+ */
+export function concluir(estado, { fase, nota, em, marcasAtuais }) {
   const def = fasePorId(fase)
   if (!def || def.portao) throw new ErroProducao(`concluir vale só para: render, entrega`)
   const ordem = fasesDo(estado.narrado)
   const antes = ordem.slice(0, ordem.indexOf(def)).filter((f) => (f.portao ? !estado.aprovacoes[f.id] : !estado.marcos[f.id]))
   if (antes.length) throw new ErroProducao(`antes de concluir "${fase}" falta: ${antes.map((f) => f.id).join(', ')}`)
+  exigirVerificacao(estado, { acao: 'concluir', fase, marcasAtuais })
   return { ...estado, marcos: { ...estado.marcos, [fase]: { em, ...(nota ? { nota: nota.trim() } : {}) } } }
 }
 
@@ -196,5 +233,7 @@ export function relatorio(estado) {
   if (estado.rodadas.length) linhas.push('## Rodadas', '', ...estado.rodadas.map((r) => `- **Rodada ${r.n}** (${r.em}, a partir de ${r.fase}): ${r.pedidos.join('; ')}`), '')
   const aprov = Object.entries(estado.aprovacoes)
   if (aprov.length) linhas.push('## Aprovações', '', ...aprov.map(([f, a]) => `- **${f}** em ${a.em}: "${a.nota}"`), '')
+  const verif = linhasDasVerificacoes(estado, { detalhes: true })
+  if (verif.length) linhas.push('## Verificações', '', ...verif.map((l) => l.replace(/^( *)/, '$1- ')), '')
   return `${linhas.join('\n').trimEnd()}\n`
 }
