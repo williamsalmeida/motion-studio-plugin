@@ -32,13 +32,14 @@ export const MODO_FINAL = 'final'
 /**
  * Os modos do motion-check numa tabela: como se chamam nas mensagens, como se
  * rodam, que fase do registro cada um libera, o que muda a marca e o passo
- * seguinte quando nada bloqueia. Na revisão, a marca é o sha1 dos fontes do
- * filme (films/<id>/ e assets/<id>/); no final, o sha1 do arquivo entregue.
+ * seguinte quando nada bloqueia (que depende de a fase já estar registrada).
+ * Na revisão, a marca é o sha1 dos fontes do filme (films/<id>/ e
+ * assets/<id>/); no final, o sha1 do arquivo entregue.
  * @type {Record<'revisao'|'final', {
  *   rotulo: string, nome: string, fase: string,
  *   comando: (id: string) => string,
  *   mudouDepois: (f: FormatoVerificado) => string,
- *   proximoPasso: (id: string) => string,
+ *   proximoPasso: (estado: { filme: string, aprovacoes?: Record<string, { em: string }>, marcos?: Record<string, { em: string }> }) => string,
  * }>}
  */
 export const MODOS = {
@@ -48,7 +49,10 @@ export const MODOS = {
     fase: 'animatic',
     comando: (id) => `motion-check ${id}`,
     mudouDepois: () => 'os arquivos do filme mudaram depois da verificação',
-    proximoPasso: (id) => `nenhuma falha bloqueante: mostre a prévia ao usuário e, com o ok dele, motion-production aprovar ${id} animatic --nota "<palavras dele>"`,
+    proximoPasso: (e) =>
+      e.aprovacoes?.animatic
+        ? `nenhuma falha bloqueante. O animatic já foi aprovado em ${e.aprovacoes.animatic.em}; não há o que aprovar de novo.`
+        : `nenhuma falha bloqueante: mostre a prévia ao usuário e, com o ok dele, motion-production aprovar ${e.filme} animatic --nota "<palavras dele>"`,
   },
   [MODO_FINAL]: {
     rotulo: 'final',
@@ -56,7 +60,8 @@ export const MODOS = {
     fase: 'render',
     comando: (id) => `motion-check ${id} --final`,
     mudouDepois: (f) => `o arquivo mudou depois da verificação (${f.arquivo} foi refeito)`,
-    proximoPasso: (id) => `nenhuma falha bloqueante: motion-production concluir ${id} render`,
+    proximoPasso: (e) =>
+      e.marcos?.render ? `nenhuma falha bloqueante. O render já foi concluído em ${e.marcos.render.em}; não há o que concluir de novo.` : `nenhuma falha bloqueante: motion-production concluir ${e.filme} render`,
   },
 }
 
@@ -185,7 +190,7 @@ export function liberar(estado, { modo, formato, medicao, nota, em, formatosDoFi
   const verificacao = estado.verificacoes?.[modo]
   if (!verificacao) throw new ErroProducao(`não há verificação ${MODOS[modo].nome} registrada para liberar. Rode antes: ${MODOS[modo].comando(estado.filme)}`)
   const verificados = Object.keys(verificacao.formatos)
-  const formatos = [...new Set([...(formatosDoFilme ?? []), ...verificados])]
+  const formatos = formatosDaLiberacao(estado, modo, formatosDoFilme)
   if (!formato && formatos.length > 1) throw new ErroProducao(`o filme tem mais de um formato (${formatos.join(', ')}): passe --formato <fmt>`)
   const fmt = formato ?? verificados[0]
   const f = verificacao.formatos[fmt]
@@ -238,18 +243,31 @@ const liberacaoDe = (estado, chave) => (estado.liberacoes ?? []).find((l) => mes
 const liberada = (estado, chave) => Boolean(liberacaoDe(estado, chave))
 
 /**
+ * Formatos que contam para o `liberar`: os da timeline mais os já verificados.
+ * Com mais de um, a liberação precisa de --formato.
+ * @param {{ verificacoes?: Verificacoes }} estado
+ * @param {'revisao'|'final'} modo
+ * @param {string[]} [formatosDoFilme]
+ * @returns {string[]}
+ */
+export const formatosDaLiberacao = (estado, modo, formatosDoFilme = []) => [...new Set([...formatosDoFilme, ...Object.keys(estado.verificacoes?.[modo]?.formatos ?? {})])]
+
+/**
  * Mensagem de recusa: o que falhou, onde, e os dois caminhos: corrigir e
- * verificar de novo, ou liberar com o ok do usuário.
+ * verificar de novo, ou liberar com o ok do usuário. O comando de liberar só
+ * traz --formato quando o filme tem mais de um.
  * @param {string} id
  * @param {'revisao'|'final'} modo
  * @param {string[]} pendencias
+ * @param {{ formatos?: string[] }} [opcoes] formatos: os de formatosDaLiberacao
  */
-export function mensagemDeRecusa(id, modo, pendencias) {
+export function mensagemDeRecusa(id, modo, pendencias, { formatos = [] } = {}) {
+  const formato = formatos.length > 1 ? '<fmt>' : undefined
   return [
     `a verificação ${MODOS[modo].nome} não libera:`,
     ...pendencias.map((p) => `- ${p}`),
     `Corrija e verifique de novo: ${MODOS[modo].comando(id)} (o relatório completo de cada formato diz onde e como resolver).`,
-    `${SE_ALARME_FALSO} registre: ${comandoDeLiberar(id, modo, { medicao: '<medição>' })} (com --formato <fmt> se o filme tiver mais de um).`,
+    `${SE_ALARME_FALSO} registre: ${comandoDeLiberar(id, modo, { formato, medicao: '<medição>' })}`,
   ].join('\n')
 }
 
@@ -261,16 +279,19 @@ const comandoDeLiberar = (id, modo, { formato, medicao }) =>
 
 /**
  * As linhas que dizem como liberar cada medição que bloqueia (o resumo do
- * motion-check). Bloqueios sem medição (falta verificar) não se liberam.
+ * motion-check). Bloqueios sem medição (falta verificar) não se liberam. O
+ * comando só traz --formato quando o filme tem mais de um.
  * @param {string} id
  * @param {'revisao'|'final'} modo
  * @param {Bloqueio[]} bloqueios
+ * @param {{ formatos?: string[] }} [opcoes] formatos: os de formatosDaLiberacao
  * @returns {string[]}
  */
-export function linhasDeLiberacao(id, modo, bloqueios) {
+export function linhasDeLiberacao(id, modo, bloqueios, { formatos = [] } = {}) {
   const liberaveis = bloqueios.filter((b) => b.medicao)
   if (!liberaveis.length) return []
-  return [`${SE_ALARME_FALSO} libere cada uma:`, ...liberaveis.map((b) => `  ${comandoDeLiberar(id, modo, b)}`)]
+  const comFormato = formatos.length > 1
+  return [`${SE_ALARME_FALSO} libere cada uma:`, ...liberaveis.map((b) => `  ${comandoDeLiberar(id, modo, { medicao: b.medicao, formato: comFormato ? b.formato : undefined })}`)]
 }
 
 /**

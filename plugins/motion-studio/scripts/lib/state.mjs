@@ -7,7 +7,7 @@ import path from 'node:path'
 
 import { DONOS, decisoesDa, fasePorId, fasesDo, PORTAO_DA_ACAO } from './catalog.mjs'
 import { ErroProducao } from './erros.mjs'
-import { linhasDasVerificacoes, mensagemDeRecusa, modoDaFase, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
+import { formatosDaLiberacao, linhasDasVerificacoes, mensagemDeRecusa, modoDaFase, pendenciasDeVerificacao, validarLiberacoes, validarVerificacoes } from './verificacoes.mjs'
 
 export { ErroProducao }
 
@@ -137,7 +137,9 @@ function exigirVerificacao(estado, { acao, fase, marcasAtuais }) {
   const modo = modoDaFase(fase)
   if (!modo) return
   const pend = pendenciasDeVerificacao(estado, { modo, marcasAtuais: marcasAtuais ?? {} })
-  if (pend.length) throw new ErroProducao(`${acao} ${fase} recusado: ${mensagemDeRecusa(estado.filme, modo, pend)}`)
+  if (!pend.length) return
+  const formatos = formatosDaLiberacao(estado, modo, Object.keys(marcasAtuais ?? {}))
+  throw new ErroProducao(`${acao} ${fase} recusado: ${mensagemDeRecusa(estado.filme, modo, pend, { formatos })}`)
 }
 
 /**

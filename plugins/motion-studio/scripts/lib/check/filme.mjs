@@ -3,7 +3,8 @@
 // Contrato mínimo de um filme medível:
 // - films/<id>/timeline.js exporta DURATION (s), FPS e FORMATS ({ <fmt>: { W, H } });
 // - (modo revisão) films/<id>/render.mjs tem o modo preview, que aceita
-//   --from, --to, --tag e --fmt e grava out/<id>/previews/<tag>-<fmt>.mp4.
+//   --from, --to, --tag e --fmt e grava out/<id>/previews/<tag>-<fmt>.mp4
+//   (ou um único <tag>*.mp4 novo nessa pasta, como em renderers antigos).
 // Fora disso, as medições que bloqueiam saem `nao-mediu` com o motivo.
 import fs from 'node:fs'
 import path from 'node:path'

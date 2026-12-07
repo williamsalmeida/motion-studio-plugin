@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib')
 const imp = (rel) => import(pathToFileURL(path.join(LIB, rel)).href)
 const E = await imp('state.mjs')
-const { bloqueiosDeVerificacao, linhasDeLiberacao, MODO_FINAL, MODO_REVISAO, MODOS, registrarVerificacao } = await imp('verificacoes.mjs')
+const { bloqueiosDeVerificacao, formatosDaLiberacao, linhasDeLiberacao, MODO_FINAL, MODO_REVISAO, MODOS, registrarVerificacao } = await imp('verificacoes.mjs')
 const { comoInstalarFfmpeg, ffmpegDisponivel } = await imp('check/ffmpeg.mjs')
 const { caminhoDaPrevia, caminhoDoRelatorio, caminhoParaRegistro, lerRelogio, lerTimeline, mixDoFilme, renderFinalPadrao, timelineParaRelatorio } = await imp('check/filme.mjs')
 const { marcaDosFontes, sha1DoArquivo } = await imp('check/marca.mjs')
@@ -150,7 +150,7 @@ async function medirPrevias({ estudio, id, timeline, formatos, perfil, relogio }
     const arquivo = caminhoDaPrevia(id, fmt)
     if (!timeline.ok) return { fmt, arquivo, medicoes: naoMedidas(MEDICOES_DA_REVISAO, timeline.motivo), marca }
     const previa = renderizarPrevia({ estudio, id, fmt, duracao: timeline.duracao, log: (msg) => console.error(msg) })
-    return { fmt, arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix, relogio }), marca }
+    return { fmt, arquivo: previa.ok ? path.relative(estudio, previa.arquivo) : arquivo, medicoes: await medirRevisao({ estudio, id, fmt, perfil, timeline, previa, temMix, relogio }), marca }
   })
   if ((await marcaDosFontes(estudio, id)) !== marca) {
     throw new ErroUso(`os arquivos do filme mudaram durante a verificação; quando as edições terminarem, rode de novo: motion-check ${id}`)
@@ -176,8 +176,9 @@ function registrar({ estudio, id, estado, modo, perfil, porque, timeline, medido
 
   // A mesma regra do aprovar animatic / concluir render, nos formatos medidos agora (liberações valem).
   const bloqueios = bloqueiosDeVerificacao(novo, { modo, marcasAtuais: Object.fromEntries(medidos.map((m) => [m.fmt, m.marca])) })
-  const fecho = bloqueios.length ? `BLOQUEIA: ${bloqueios.map((b) => `${b.formato} ${b.medicao}`).join(', ')}. Corrija e rode de novo: ${MODOS[modo].comando(id)}` : MODOS[modo].proximoPasso(id)
-  console.log([...linhas, `registrado em films/${id}/production.json (verificacoes.${modo})`, fecho, ...linhasDeLiberacao(id, modo, bloqueios)].join('\n'))
+  const fecho = bloqueios.length ? `BLOQUEIA: ${bloqueios.map((b) => `${b.formato} ${b.medicao}`).join(', ')}. Corrija e rode de novo: ${MODOS[modo].comando(id)}` : MODOS[modo].proximoPasso(novo)
+  const formatos = formatosDaLiberacao(novo, modo, timeline.ok ? Object.keys(timeline.formatos) : [])
+  console.log([...linhas, `registrado em films/${id}/production.json (verificacoes.${modo})`, fecho, ...linhasDeLiberacao(id, modo, bloqueios, { formatos })].join('\n'))
   return bloqueios.length ? 1 : 0
 }
 

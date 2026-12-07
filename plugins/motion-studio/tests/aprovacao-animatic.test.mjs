@@ -66,7 +66,15 @@ describe('aprovar animatic exige a verificação de revisão', () => {
         /16x9: vazios falha: 1 trecho\(s\) chapado\(s\): 3,00–4,00 s/.test(error.message) &&
         /9x16: final falha: 2,10 s parado no fim/.test(error.message) &&
         /Corrija e verifique de novo: motion-check teste/.test(error.message) &&
-        /motion-production liberar teste --modo revisao --medicao <medição> --nota/.test(error.message),
+        /motion-production liberar teste --modo revisao --formato <fmt> --medicao <medição> --nota/.test(error.message),
+    )
+  })
+
+  test('falha num filme de um formato só: o comando de liberar vem sem --formato', () => {
+    const e = verificar(estiloAprovado(), { '16x9': formato('16x9', { medicoes: vaziosFalha }) })
+    assert.throws(
+      () => aprovarAnimatic(e, { '16x9': FONTE }),
+      (error) => /motion-production liberar teste --modo revisao --medicao <medição> --nota "<palavras do usuário>"\.?$/m.test(error.message) && !/--formato/.test(error.message),
     )
   })
 

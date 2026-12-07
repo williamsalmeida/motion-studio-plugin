@@ -32,9 +32,10 @@ function registro(dir, ate = 'estilo') {
  * render.mjs de mentira: cumpre o contrato do modo preview (--from, --to, --tag,
  * --fmt → out/<id>/previews/<tag>-<fmt>.mp4) gerando o vídeo com o ffmpeg a
  * partir de um grafo lavfi (`{D}` = duração, `{S}` = tamanho). Anota cada
- * chamada em out/<id>/chamadas.txt.
+ * chamada em out/<id>/chamadas.txt. `nomes`: expressões JS com os nomes dos
+ * arquivos gravados (renderers antigos usam outros nomes que `<tag>-<fmt>.mp4`).
  */
-const renderFalso = ({ grafo = 'testsrc2=s={S}:r=30:d={D}', falha = false } = {}) => `import { spawnSync } from 'node:child_process'
+const renderFalso = ({ grafo = 'testsrc2=s={S}:r=30:d={D}', falha = false, nomes = ["opt('tag') + '-' + opt('fmt') + '.mp4'"] } = {}) => `import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,9 +52,11 @@ if (${falha}) {
 }
 const d = Number(opt('to')) - Number(opt('from'))
 const grafo = ${JSON.stringify(grafo)}.replaceAll('{D}', String(d)).replaceAll('{S}', '${W}x${H}')
-const saida = path.join(OUT, 'previews', opt('tag') + '-' + opt('fmt') + '.mp4')
-const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-filter_complex', grafo + '[v]', '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', String(d), saida], { encoding: 'utf8' })
-if (r.status !== 0) { console.error(r.stderr); process.exit(1) }
+for (const nome of [${nomes.join(', ')}]) {
+  const saida = path.join(OUT, 'previews', nome)
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-filter_complex', grafo + '[v]', '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', String(d), saida], { encoding: 'utf8' })
+  if (r.status !== 0) { console.error(r.stderr); process.exit(1) }
+}
 `
 
 const TIMELINE = (formatos = { '16x9': { W: 1920, H: 1080 } }) => `export const FPS = 60\nexport const DURATION = 3\nexport const FORMATS = ${JSON.stringify(formatos)}\n`
@@ -117,6 +120,11 @@ describe('motion-check (revisão) com um renderer mínimo', { skip: PULAR_SEM_FF
     const a = aprovarAnimatic(dir)
     assert.equal(a.status, 0, a.stderr)
     assert.match(a.stdout, /aprovado animatic/)
+
+    const deNovo = check(dir)
+    assert.equal(deNovo.status, 0, deNovo.stdout + deNovo.stderr)
+    assert.match(deNovo.stdout, /nenhuma falha bloqueante\. O animatic já foi aprovado em /)
+    assert.doesNotMatch(deNovo.stdout, /motion-production aprovar demo animatic/)
   })
 
   test('editar só Markdown ou o registro de produção não invalida a verificação', () => {
@@ -145,7 +153,7 @@ describe('motion-check (revisão) com um renderer mínimo', { skip: PULAR_SEM_FF
     const r = check(dir)
     assert.equal(r.status, 1, r.stdout + r.stderr)
     assert.match(r.stdout, /vazios\s+falha.*1,00–2,00 s/)
-    assert.match(r.stdout, /motion-production liberar demo --modo revisao --formato 16x9 --medicao vazios/)
+    assert.match(r.stdout, /motion-production liberar demo --modo revisao --medicao vazios/)
     assert.equal(producao(dir).verificacoes.revisao.formatos['16x9'].medicoes.vazios.estado, 'falha')
 
     const a = aprovarAnimatic(dir)
@@ -229,6 +237,44 @@ describe('motion-check (revisão) com um renderer mínimo', { skip: PULAR_SEM_FF
     assert.equal(m.video.estado, 'nao-mediu')
     assert.match(m.video.resumo, /render da prévia falhou[\s\S]*cena quebrada/)
     assert.equal(fs.existsSync(velha), false)
+  })
+
+  test('renderer antigo grava a prévia com outro nome (<tag>-<variante>.mp4): mede o arquivo novo com a etiqueta e o registra', () => {
+    const dir = estudio({ render: renderFalso({ nomes: ["opt('tag') + '-30s-instagram.mp4'"] }) })
+    const r = check(dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    const f = producao(dir).verificacoes.revisao.formatos['16x9']
+    assert.equal(f.arquivo, 'out/demo/previews/check-30s-instagram.mp4')
+    assert.equal(f.medicoes.video.estado, 'ok', JSON.stringify(f.medicoes))
+    assert.equal(aprovarAnimatic(dir).status, 0)
+  })
+
+  test('renderer antigo grava <tag>.mp4, sem o formato: também vale', () => {
+    const dir = estudio({ render: renderFalso({ nomes: ["opt('tag') + '.mp4'"] }) })
+    const r = check(dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(producao(dir).verificacoes.revisao.formatos['16x9'].arquivo, 'out/demo/previews/check.mp4')
+  })
+
+  test('renderer grava duas prévias novas com a etiqueta: nao-mediu listando as duas, sem escolher', () => {
+    const dir = estudio({ render: renderFalso({ nomes: ["opt('tag') + '-a.mp4'", "opt('tag') + '-b.mp4'"] }) })
+    const r = check(dir)
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    const m = producao(dir).verificacoes.revisao.formatos['16x9'].medicoes
+    assert.equal(m.video.estado, 'nao-mediu')
+    assert.match(m.video.resumo, /check-a\.mp4[\s\S]*check-b\.mp4/)
+  })
+
+  test('renderer não grava prévia com a etiqueta: uma prévia velha com a etiqueta não é medida', () => {
+    const dir = estudio({ render: renderFalso({ nomes: ["'outra-coisa.mp4'"] }) })
+    const velha = path.join(dir, 'out', 'demo', 'previews', 'check-30s-instagram.mp4')
+    fs.mkdirSync(path.dirname(velha), { recursive: true })
+    fs.writeFileSync(velha, 'prévia de antes')
+    const r = check(dir)
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    const m = producao(dir).verificacoes.revisao.formatos['16x9'].medicoes
+    assert.equal(m.video.estado, 'nao-mediu')
+    assert.match(m.video.resumo, /terminou sem gravar/)
   })
 
   test('--arquivo e --mudo são do modo final', () => {

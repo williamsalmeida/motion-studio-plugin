@@ -217,13 +217,15 @@ describe('motion-production liberar', { skip: PULAR_SEM_FFMPEG }, () => {
   const NOTA = 'a tela preta é a pausa dramática, pode seguir'
   const liberarCli = (dir, ...args) => run('motion-production', ['liberar', 'demo', '--modo', 'final', ...args], dir)
   const concluirRender = (dir) => run('motion-production', ['concluir', 'demo', 'render'], dir)
+  const recusaSemFormato = (dir) => concluirRender(dir).stderr
 
   test('verificação com falha, liberação com as palavras do usuário e conclusão do render', () => {
     const dir = estudio()
     gerar(mp4(dir), { video: telaPreta })
     const verificado = check(dir)
     assert.equal(verificado.status, 1)
-    assert.match(verificado.stdout, /alarme falso[\s\S]*motion-production liberar demo --modo final --formato 16x9 --medicao vazios --nota/)
+    assert.match(verificado.stdout, /alarme falso[\s\S]*motion-production liberar demo --modo final --medicao vazios --nota/)
+    assert.doesNotMatch(verificado.stdout + recusaSemFormato(dir), /--formato/)
     const recusa = concluirRender(dir)
     assert.equal(recusa.status, 1)
     assert.match(recusa.stderr, /motion-production liberar demo --modo final --medicao <medição>/)
@@ -249,6 +251,10 @@ describe('motion-production liberar', { skip: PULAR_SEM_FFMPEG }, () => {
     const c = concluirRender(dir)
     assert.equal(c.status, 0, c.stderr)
     assert.match(c.stdout, /concluído render/)
+
+    const deNovo = check(dir)
+    assert.match(deNovo.stdout, /nenhuma falha bloqueante\. O render já foi concluído em /)
+    assert.doesNotMatch(deNovo.stdout, /motion-production concluir demo render/)
   })
 
   test('medir de novo o mesmo arquivo depois da liberação: a falha liberada não bloqueia (a mesma regra do concluir render)', () => {
@@ -291,6 +297,7 @@ describe('motion-production liberar', { skip: PULAR_SEM_FFMPEG }, () => {
     const semFormato = liberarCli(dir, '--medicao', 'vazios', '--nota', NOTA)
     assert.equal(semFormato.status, 1)
     assert.match(semFormato.stderr, /mais de um formato \(16x9, 9x16\): passe --formato/)
+    assert.match(check(dir, '--fmt', '16x9').stdout, /motion-production liberar demo --modo final --formato 16x9 --medicao vazios/)
     assert.equal(liberarCli(dir, '--formato', '16x9', '--medicao', 'vazios', '--nota', NOTA).status, 0)
   })
 })
