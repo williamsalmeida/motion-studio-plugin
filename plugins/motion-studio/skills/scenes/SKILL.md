@@ -106,7 +106,9 @@ Texto dentro de `<img>` ou `<canvas>` não aparece para o verificador.
 | `subtitles.js` | legendas da narração |
 | `dom.js` | `el`, `layer`, `loadImg` (decodifica antes do 1º quadro), `measure`, `translateOrNone`, fontes e paleta |
 
-Para os quadros de estilo, use `frontend-design` para diferenciar as direções
-A e B. Para gráficos e números, use `dataviz`. Mostre cada direção em quadros
+Para diferenciar as direções A e B dos quadros de estilo, use `frontend-design`
+(`frontend-design:frontend-design` quando instalada como plugin).
+Para gráficos e números, use `dataviz` se disponível. Caso contrário,
+desenhe com o kit e confira escalas, rótulos e valores. Mostre cada direção em quadros
 estáticos (`render.mjs stills --at ...`), nunca em vídeo, antes do portão de
 estilo.

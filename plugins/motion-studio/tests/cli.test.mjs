@@ -79,3 +79,18 @@ test('motion-setup verificar roda e aponta o estúdio', () => {
   assert.match(r.stdout, /pasta do estúdio \(com films\/\)/)
   assert.ok([0, 1].includes(r.status))
 })
+
+test('motion-setup reconhece a sessão do Codex e respeita --agente no terminal', () => {
+  const dir = estudio()
+  const env = { PATH: dir, HOME: dir, CODEX_THREAD_ID: 'sessao' }
+  const automatico = run('motion-setup', ['verificar'], dir, env)
+  assert.match(automatico.stdout, /Codex/)
+  assert.doesNotMatch(automatico.stdout, /Claude Code/)
+  const explicito = run('motion-setup', ['--agente', 'claude', 'verificar'], dir, env)
+  assert.match(explicito.stdout, /Claude Code/)
+  const terminal = run('motion-setup', ['verificar', '--agente=codex'], dir, { PATH: dir, HOME: dir })
+  assert.match(terminal.stdout, /Codex/)
+  const invalido = run('motion-setup', ['verificar', '--agente', 'outro'], dir, env)
+  assert.equal(invalido.status, 1)
+  assert.match(invalido.stderr, /--agente/)
+})

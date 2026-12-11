@@ -7,12 +7,24 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { PLAYWRIGHT_CLI, PLUGINS, SKILLS_CLI, SKILLS_DO_ESTUDIO } from './dependencies.mjs'
+import { MARKETPLACE_OFICIAL, PLAYWRIGHT_CLI, PLUGINS, SKILLS_CLI, SKILLS_DO_ESTUDIO } from './dependencies.mjs'
 import { temChaveElevenLabs } from './env.mjs'
 
 export const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MODELO = path.join(PLUGIN, 'workspace')
 const NODE_MINIMO = 22
+const DESABILITADO = 'instalado, mas desabilitado'
+
+export const AGENTES = {
+  claude: {
+    nome: 'Claude Code', instalar: 'https://code.claude.com', regras: 'CLAUDE.md',
+    pasta: '.claude', skills: 'claude-code', playwright: ['--skills', '--global'],
+  },
+  codex: {
+    nome: 'Codex', instalar: 'https://developers.openai.com/codex/cli/', regras: 'AGENTS.md',
+    pasta: '.agents', skills: 'codex', playwright: ['--skills=agents'],
+  },
+}
 
 /**
  * @typedef {{ status: number|null, stdout: string, stderr: string }} Resultado
@@ -28,13 +40,39 @@ export function execReal(cmd, args, { cwd, mostrar = false } = {}) {
 
 const temSkill = (dir, nome) => ['SKILL.md', 'skill.md'].some((f) => fs.existsSync(path.join(dir, nome, f)))
 
-/** Skill disponível como pessoal (~/.claude/skills) ou do projeto (<estudio>/.claude/skills). */
-export const skillDisponivel = (nome, { home, estudio }) =>
-  temSkill(path.join(home, '.claude', 'skills'), nome) || (estudio ? temSkill(path.join(estudio, '.claude', 'skills'), nome) : false)
+export function skillDisponivel(nome, { home, estudio, agente = 'claude' }) {
+  const { pasta } = AGENTES[agente]
+  const diretorios = [path.join(home, pasta, 'skills')]
+  if (estudio) diretorios.push(path.join(estudio, pasta, 'skills'))
+  if (agente === 'codex') diretorios.push(path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'skills'))
+  return diretorios.some((dir) => temSkill(dir, nome))
+}
+
+function consultarCodex(exec, args, cwd) {
+  const resultado = exec('codex', ['plugin', ...args, '--json'], { cwd })
+  if (resultado.status !== 0) return null
+  try {
+    return JSON.parse(resultado.stdout)
+  } catch {
+    return null
+  }
+}
+
+const nomeMarketplace = (plugin) => plugin.id.split('@')[1]
 
 /** Plugins instalados, vistos de dentro do estúdio: Map id → habilitado. */
-export function pluginsInstalados(exec, estudio) {
-  const r = exec('claude', ['plugin', 'list', '--json'], { cwd: estudio && fs.existsSync(estudio) ? estudio : undefined })
+export function pluginsInstalados(exec, estudio, agente = 'claude') {
+  const cwd = estudio && fs.existsSync(estudio) ? estudio : undefined
+  if (agente === 'codex') {
+    const mapa = new Map()
+    for (const nome of new Set(PLUGINS.map(nomeMarketplace))) {
+      const lista = consultarCodex(exec, ['list', '--marketplace', nome], cwd)
+      if (!Array.isArray(lista?.installed)) return null
+      for (const plugin of lista.installed) mapa.set(plugin.pluginId, plugin.enabled === true)
+    }
+    return mapa
+  }
+  const r = exec('claude', ['plugin', 'list', '--json'], { cwd })
   if (r.status !== 0) return null
   try {
     const lista = JSON.parse(r.stdout)
@@ -71,10 +109,13 @@ const playwrightResolve = (estudio) => {
 
 /**
  * Checklist da máquina e do estúdio. Não instala nada.
- * @param {{ estudio: string|null, home?: string, exec?: Exec, versaoNode?: string }} opts
+ * @param {{ estudio: string|null, agente?: keyof typeof AGENTES, home?: string, exec?: Exec, versaoNode?: string }} opts
  * @returns {Promise<Item[]>}
  */
-export async function verificar({ estudio, home = os.homedir(), exec = execReal, versaoNode = process.versions.node }) {
+export async function verificar({ estudio, agente = 'claude', home = os.homedir(), exec = execReal, versaoNode = process.versions.node }) {
+  const ambiente = AGENTES[agente]
+  const comandoInstalar = agente === 'codex' ? 'motion-setup instalar --agente codex' : 'motion-setup instalar'
+  const tem = (nome) => skillDisponivel(nome, { home, estudio, agente })
   /** @type {Item[]} */
   const itens = []
   const add = (item) => itens.push({ obrigatorio: true, ...item })
@@ -84,14 +125,15 @@ export async function verificar({ estudio, home = os.homedir(), exec = execReal,
   const major = Number(versaoNode.split('.')[0])
   add({ id: 'node', grupo: 'máquina', nome: `Node ${NODE_MINIMO}+`, ok: major >= NODE_MINIMO, detalhe: `v${versaoNode}`, corrigir: 'instale o Node 22+ (brew install node, ou nvm install 22) e rode o setup de novo' })
   for (const bin of ['ffmpeg', 'ffprobe']) {
-    add({ id: bin, grupo: 'máquina', nome: bin, ok: roda(bin, ['-version']), corrigir: 'motion-setup instalar (no macOS usa o Homebrew)' })
+    add({ id: bin, grupo: 'máquina', nome: bin, ok: roda(bin, ['-version']), corrigir: `${comandoInstalar} (no macOS usa o Homebrew)` })
   }
-  add({ id: 'claude', grupo: 'máquina', nome: 'Claude Code (CLI claude)', ok: roda('claude', ['--version']), corrigir: 'instale o Claude Code: https://code.claude.com' })
+  add({ id: agente, grupo: 'máquina', nome: `${ambiente.nome} (CLI ${agente})`, ok: roda(agente, ['--version']), corrigir: `instale o ${ambiente.nome}: ${ambiente.instalar}` })
 
   // ---------- estúdio ----------
   const temEstudio = Boolean(estudio && fs.existsSync(path.join(estudio, 'films')))
-  add({ id: 'estudio', grupo: 'estúdio', nome: 'pasta do estúdio (com films/)', ok: temEstudio, detalhe: estudio ?? '(não encontrado)', corrigir: 'motion-setup instalar --estudio <pasta>' })
+  add({ id: 'estudio', grupo: 'estúdio', nome: 'pasta do estúdio (com films/)', ok: temEstudio, detalhe: estudio ?? '(não encontrado)', corrigir: `${comandoInstalar} --estudio <pasta>` })
   if (temEstudio) {
+    add({ id: 'regras', grupo: 'estúdio', nome: `regras em ${ambiente.regras}`, ok: fs.existsSync(path.join(estudio, ambiente.regras)), corrigir: comandoInstalar })
     const esm = (() => {
       try {
         return JSON.parse(fs.readFileSync(path.join(estudio, 'films', 'package.json'), 'utf8')).type === 'module'
@@ -99,28 +141,33 @@ export async function verificar({ estudio, home = os.homedir(), exec = execReal,
         return false
       }
     })()
-    add({ id: 'films-esm', grupo: 'estúdio', nome: 'films/ como ESM', ok: esm, corrigir: 'motion-setup instalar' })
+    add({ id: 'films-esm', grupo: 'estúdio', nome: 'films/ como ESM', ok: esm, corrigir: comandoInstalar })
     const pw = playwrightResolve(estudio)
-    add({ id: 'playwright', grupo: 'estúdio', nome: 'playwright no estúdio', ok: pw, corrigir: 'motion-setup instalar (roda npm install)' })
-    add({ id: 'chromium', grupo: 'estúdio', nome: 'Chromium do Playwright', ok: pw && (await chromiumInstalado(estudio)), corrigir: 'motion-setup instalar (roda npx playwright install chromium)' })
+    add({ id: 'playwright', grupo: 'estúdio', nome: 'playwright no estúdio', ok: pw, corrigir: `${comandoInstalar} (roda npm install)` })
+    add({ id: 'chromium', grupo: 'estúdio', nome: 'Chromium do Playwright', ok: pw && (await chromiumInstalado(estudio)), corrigir: `${comandoInstalar} (roda npx playwright install chromium)` })
     const ignore = fs.existsSync(path.join(estudio, '.gitignore')) ? fs.readFileSync(path.join(estudio, '.gitignore'), 'utf8') : ''
-    add({ id: 'gitignore', grupo: 'estúdio', nome: '.env fora do git', ok: /^\.env$/m.test(ignore), corrigir: 'motion-setup instalar (completa o .gitignore)' })
+    add({ id: 'gitignore', grupo: 'estúdio', nome: '.env fora do git', ok: /^\.env$/m.test(ignore), corrigir: `${comandoInstalar} (completa o .gitignore)` })
     add({ id: 'voz', grupo: 'estúdio', nome: 'chave da ElevenLabs (só para filme narrado)', obrigatorio: false, ok: temChaveElevenLabs(estudio), corrigir: 'quando houver narração: o usuário preenche ELEVENLABS_API_KEY no .env; confira com motion-setup voz' })
   }
 
   // ---------- plugins e skills ----------
-  const plugins = pluginsInstalados(exec, estudio)
-  for (const p of PLUGINS) {
-    const porSkill = p.skillEquivalente && skillDisponivel(p.skillEquivalente, { home, estudio })
-    const habilitado = plugins?.get(p.id)
-    const detalhe = porSkill ? `skill pessoal ${p.skillEquivalente}` : habilitado === false ? 'instalado, mas desabilitado' : undefined
-    add({ id: `plugin:${p.id}`, grupo: 'plugins', nome: `${p.id} (${p.para})`, ok: Boolean(porSkill || habilitado), detalhe, corrigir: habilitado === false ? `claude plugin enable ${p.id}` : 'motion-setup instalar' })
+  const plugins = pluginsInstalados(exec, estudio, agente)
+  if (!plugins && agente === 'codex') {
+    add({ id: 'codex-plugins', grupo: 'plugins', nome: 'não consegui listar os plugins do Codex', ok: false, corrigir: 'confira se o Codex CLI aceita codex plugin list --json' })
+  } else {
+    for (const plugin of PLUGINS) {
+      const porSkill = plugin.skillEquivalente && tem(plugin.skillEquivalente)
+      const habilitado = plugins?.get(plugin.id)
+      const detalhe = porSkill ? `skill ${plugin.skillEquivalente}` : habilitado === false ? DESABILITADO : undefined
+      const ativar = agente === 'codex' ? `habilite ${plugin.id} em /plugins no Codex` : `claude plugin enable ${plugin.id}`
+      add({ id: `plugin:${plugin.id}`, grupo: 'plugins', nome: `${plugin.id} (${plugin.para})`, ok: Boolean(porSkill || habilitado), detalhe, corrigir: habilitado === false ? ativar : comandoInstalar })
+    }
   }
   for (const s of SKILLS_DO_ESTUDIO) {
-    add({ id: `skills:${s.fonte}`, grupo: 'skills', nome: `${s.fonte} (${s.para})`, ok: skillDisponivel(s.marca, { home, estudio }), corrigir: temEstudio ? 'motion-setup instalar' : 'motion-setup instalar --estudio <pasta>' })
+    add({ id: `skills:${s.fonte}`, grupo: 'skills', nome: `${s.fonte} (${s.para})`, ok: tem(s.marca), corrigir: temEstudio ? comandoInstalar : `${comandoInstalar} --estudio <pasta>` })
   }
   const cli = roda(PLAYWRIGHT_CLI.binario, ['--version'])
-  add({ id: 'playwright-cli', grupo: 'skills', nome: `${PLAYWRIGHT_CLI.binario} + skill (${PLAYWRIGHT_CLI.para})`, ok: cli && skillDisponivel(PLAYWRIGHT_CLI.skill, { home, estudio }), detalhe: cli ? undefined : 'binário ausente', corrigir: 'motion-setup instalar' })
+  add({ id: 'playwright-cli', grupo: 'skills', nome: `${PLAYWRIGHT_CLI.binario} + skill (${PLAYWRIGHT_CLI.para})`, ok: cli && tem(PLAYWRIGHT_CLI.skill), detalhe: cli ? undefined : 'binário ausente', corrigir: comandoInstalar })
   return itens
 }
 
@@ -128,7 +175,7 @@ export async function verificar({ estudio, home = os.homedir(), exec = execReal,
  * Cria o que falta no estúdio a partir do modelo, sem sobrescrever nada.
  * @returns {string[]} o que foi feito
  */
-export function prepararEstudio(estudio) {
+export function prepararEstudio(estudio, { agente = 'claude' } = {}) {
   const feito = []
   for (const dir of ['films', 'assets', 'out']) {
     if (!fs.existsSync(path.join(estudio, dir))) {
@@ -139,7 +186,7 @@ export function prepararEstudio(estudio) {
   const copias = [
     ['package.json', 'package.json'],
     ['films/package.json', 'films/package.json'],
-    ['CLAUDE.md', 'CLAUDE.md'],
+    ['CLAUDE.md', AGENTES[agente].regras],
     ['env.example', '.env.example'],
     ['env.example', '.env'],
   ]
@@ -160,12 +207,42 @@ export function prepararEstudio(estudio) {
   return feito
 }
 
+function instalarPluginsCodex({ estudio, exec, passo, antes, manual }) {
+  const erro = antes.get('codex-plugins')
+  if (erro) {
+    manual.push(`${erro.nome}: ${erro.corrigir}`)
+    return
+  }
+
+  const faltantes = []
+  for (const plugin of PLUGINS) {
+    const status = antes.get(`plugin:${plugin.id}`)
+    if (status.ok) continue
+    if (status.detalhe === DESABILITADO) manual.push(status.corrigir)
+    else faltantes.push(plugin)
+  }
+  if (!faltantes.length) return
+
+  const lista = consultarCodex(exec, ['marketplace', 'list'], estudio)
+  if (!Array.isArray(lista?.marketplaces)) {
+    manual.push('Não consegui listar os marketplaces. Confira codex plugin marketplace list --json.')
+    return
+  }
+  const cadastrados = new Set(lista.marketplaces.map(({ name }) => name))
+  for (const [nome, plugins] of Object.entries(Object.groupBy(faltantes, nomeMarketplace))) {
+    const fonte = plugins[0].marketplace ?? MARKETPLACE_OFICIAL
+    if (!cadastrados.has(nome) && !passo(`marketplace ${fonte}`, 'codex', ['plugin', 'marketplace', 'add', fonte], { cwd: estudio })) continue
+    for (const plugin of plugins) passo(`plugin ${plugin.id}`, 'codex', ['plugin', 'add', plugin.id], { cwd: estudio })
+  }
+}
+
 /**
  * Instala o que a verificação apontou como faltando. Idempotente.
- * @param {{ estudio: string, home?: string, exec?: Exec, semSistema?: boolean, semClaude?: boolean, log?: (s: string) => void }} opts
+ * @param {{ estudio: string, agente?: keyof typeof AGENTES, home?: string, exec?: Exec, semSistema?: boolean, semClaude?: boolean, log?: (s: string) => void }} opts
  * @returns {Promise<{ feito: string[], manual: string[] }>}
  */
-export async function instalar({ estudio, home = os.homedir(), exec = execReal, semSistema = false, semClaude = false, log = () => {} }) {
+export async function instalar({ estudio, agente = 'claude', home = os.homedir(), exec = execReal, semSistema = false, semClaude = false, log = () => {} }) {
+  const ambiente = AGENTES[agente]
   const feito = []
   const manual = []
   const passo = (titulo, cmd, args, opts) => {
@@ -175,7 +252,7 @@ export async function instalar({ estudio, home = os.homedir(), exec = execReal, 
     else manual.push(`${titulo}: falhou (${cmd} ${args.join(' ')}). ${r.stderr.trim().split('\n').at(-1) ?? ''}`.trim())
     return r.status === 0
   }
-  const antes = new Map((await verificar({ estudio, home, exec })).map((i) => [i.id, i]))
+  const antes = new Map((await verificar({ estudio, agente, home, exec })).map((item) => [item.id, item]))
   const falta = (id) => antes.get(id) && !antes.get(id).ok
 
   if (falta('node')) {
@@ -192,26 +269,28 @@ export async function instalar({ estudio, home = os.homedir(), exec = execReal, 
   }
 
   // ---------- estúdio ----------
-  feito.push(...prepararEstudio(estudio))
+  feito.push(...prepararEstudio(estudio, { agente }))
   if (!playwrightResolve(estudio)) passo('dependências do estúdio (npm install)', 'npm', ['install', '--no-fund', '--no-audit'], { cwd: estudio })
   if (!(await chromiumInstalado(estudio))) passo('Chromium do Playwright', 'npx', ['playwright', 'install', 'chromium'], { cwd: estudio })
   for (const s of SKILLS_DO_ESTUDIO) {
-    if (!skillDisponivel(s.marca, { home, estudio })) passo(`skills ${s.fonte} no estúdio`, 'npx', ['-y', SKILLS_CLI, 'add', s.fonte, '-a', 'claude-code', '--skill', '*', '-y'], { cwd: estudio })
+    if (falta(`skills:${s.fonte}`)) passo(`skills ${s.fonte} no estúdio`, 'npx', ['-y', SKILLS_CLI, 'add', s.fonte, '-a', ambiente.skills, '--skill', '*', '-y'], { cwd: estudio })
   }
 
   // ---------- playwright-cli ----------
   if (falta('playwright-cli')) {
     if (exec(PLAYWRIGHT_CLI.binario, ['--version']).status !== 0) passo(`${PLAYWRIGHT_CLI.pacote} (npm global)`, 'npm', ['install', '-g', `${PLAYWRIGHT_CLI.pacote}@latest`])
-    if (!skillDisponivel(PLAYWRIGHT_CLI.skill, { home, estudio })) passo('skill playwright-cli', PLAYWRIGHT_CLI.binario, ['install', '--skills', '--global'], { cwd: estudio })
+    if (!skillDisponivel(PLAYWRIGHT_CLI.skill, { home, estudio, agente })) passo('skill playwright-cli', PLAYWRIGHT_CLI.binario, ['install', ...ambiente.playwright], { cwd: estudio })
   }
 
   // ---------- plugins ----------
-  if (semClaude) {
+  if (agente === 'codex') {
+    instalarPluginsCodex({ estudio, exec, passo, antes, manual })
+  } else if (semClaude) {
     for (const p of PLUGINS) if (falta(`plugin:${p.id}`)) manual.push(`plugin ${p.id}: claude plugin install ${p.id}`)
   } else {
     for (const p of PLUGINS) {
       if (!falta(`plugin:${p.id}`)) continue
-      if (antes.get(`plugin:${p.id}`).detalhe === 'instalado, mas desabilitado') {
+      if (antes.get(`plugin:${p.id}`).detalhe === DESABILITADO) {
         passo(`habilitar ${p.id}`, 'claude', ['plugin', 'enable', p.id])
         continue
       }

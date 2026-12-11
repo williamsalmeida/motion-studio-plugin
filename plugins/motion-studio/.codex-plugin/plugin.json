@@ -1,0 +1,23 @@
+{
+  "name": "motion-studio",
+  "version": "1.2.0",
+  "description": "Estúdio de motion design: do briefing à entrega, com aprovações por etapa, narração, trilha, revisão e medições automáticas.",
+  "author": {
+    "name": "Williams Almeida"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/williamsalmeida/motion-studio-plugin",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Motion Studio",
+    "shortDescription": "Crie, revise e renderize filmes com aprovações por etapa.",
+    "developerName": "Williams Almeida",
+    "category": "Design",
+    "defaultPrompt": [
+      "Configure o estúdio de motion nesta máquina.",
+      "Crie um vídeo de 30 segundos para apresentar meu produto.",
+      "Mostre os filmes em produção e o que falta aprovar."
+    ]
+  }
+}

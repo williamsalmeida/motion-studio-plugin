@@ -54,8 +54,14 @@ function noPath(bin) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   try {
     const entrada = JSON.parse((await lerStdin()) || '{}')
-    const resumo = await resumoDoEstudio(process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd())
-    if (resumo) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: resumo } }))
+    const codex = process.argv.includes('--codex')
+    const cwd = entrada.cwd || process.cwd()
+    const resumo = await resumoDoEstudio(codex ? cwd : process.env.CLAUDE_PROJECT_DIR || cwd)
+    if (resumo) {
+      const bin = path.resolve(import.meta.dirname, '../../bin')
+      const additionalContext = codex ? `${resumo}\nComandos motion-*: use os executáveis de "${bin}". Passe --agente codex ao motion-setup.` : resumo
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }))
+    }
   } catch (error) {
     process.stderr.write(`motion-studio contexto: ${error instanceof Error ? error.message : String(error)}\n`)
   }

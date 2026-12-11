@@ -10,11 +10,19 @@ import { conferirChave, instalar, prepararEstudio, verificar } from '../scripts/
 const tmp = (prefixo) => fs.mkdtempSync(path.join(os.tmpdir(), prefixo))
 
 /** exec falso: `ok` diz quais comandos "existem"; registra tudo o que foi chamado. */
-function execFalso({ ok = [], plugins = [] } = {}) {
+function execFalso({ ok = [], plugins = [], marketplaces = [] } = {}) {
   const chamadas = []
   const exec = (cmd, args) => {
     chamadas.push([cmd, ...args].join(' '))
     if (cmd === 'claude' && args[0] === 'plugin' && args[1] === 'list') return { status: 0, stdout: JSON.stringify(plugins), stderr: '' }
+    if (cmd === 'codex' && args[0] === 'plugin' && args[1] === 'list') {
+      const nome = args[args.indexOf('--marketplace') + 1]
+      const installed = plugins.filter(({ pluginId }) => pluginId.endsWith(`@${nome}`))
+      return { status: 0, stdout: JSON.stringify({ installed, available: [] }), stderr: '' }
+    }
+    if (cmd === 'codex' && args.join(' ') === 'plugin marketplace list --json') {
+      return { status: 0, stdout: JSON.stringify({ marketplaces }), stderr: '' }
+    }
     const existe = ok.some((o) => `${cmd} ${args.join(' ')}`.startsWith(o))
     return { status: existe ? 0 : 1, stdout: '', stderr: existe ? '' : `${cmd}: não encontrado` }
   }
@@ -48,6 +56,98 @@ describe('chave da ElevenLabs', () => {
     assert.equal((await conferirChave('sk', { fetchImpl: resposta(401, { detail: { status: 'invalid_api_key' } }) })).estado, 'invalida')
     assert.equal((await conferirChave('sk', { fetchImpl: resposta(401, { detail: { status: 'missing_permissions' } }) })).estado, 'sem-permissao')
     assert.equal((await conferirChave('sk', { fetchImpl: async () => { throw new Error('offline') } })).estado, 'erro')
+  })
+})
+
+describe('setup no Codex', () => {
+  test('prepara AGENTS.md sem sobrescrever regras nem depender de CLAUDE.md', () => {
+    const estudio = tmp('estudio-')
+    const regras = path.join(estudio, 'AGENTS.md')
+    prepararEstudio(estudio, { agente: 'codex' })
+    assert.match(fs.readFileSync(regras, 'utf8'), /motion-studio:film/)
+    assert.ok(!fs.existsSync(path.join(estudio, 'CLAUDE.md')))
+    fs.writeFileSync(regras, 'regras locais')
+    prepararEstudio(estudio)
+    assert.deepEqual(prepararEstudio(estudio, { agente: 'codex' }), [])
+    assert.equal(fs.readFileSync(regras, 'utf8'), 'regras locais')
+    assert.ok(fs.existsSync(path.join(estudio, 'CLAUDE.md')))
+  })
+
+  test('verifica os plugins do Codex, as skills pessoais e as do estúdio', async () => {
+    const home = tmp('home-')
+    const estudio = tmp('estudio-')
+    prepararEstudio(estudio)
+    for (const [raiz, nome] of [[home, 'frontend-design'], [estudio, 'remotion-best-practices'], [home, 'playwright-cli']]) {
+      const pasta = path.join(raiz, '.agents', 'skills', nome)
+      fs.mkdirSync(pasta, { recursive: true })
+      fs.writeFileSync(path.join(pasta, 'SKILL.md'), nome)
+    }
+    const { exec, chamadas } = execFalso({
+      ok: ['codex --version', 'playwright-cli --version'],
+      plugins: [
+        { pluginId: 'superpowers@claude-plugins-official', enabled: true },
+        { pluginId: 'claude-animation@claude-animation-skill', enabled: false },
+      ],
+    })
+    const itens = await verificar({ agente: 'codex', estudio, home, exec })
+    const porId = Object.fromEntries(itens.map((item) => [item.id, item]))
+    for (const id of ['codex', 'plugin:superpowers@claude-plugins-official', 'plugin:frontend-design@claude-plugins-official', 'skills:remotion-dev/skills', 'playwright-cli']) {
+      assert.equal(porId[id]?.ok, true, id)
+    }
+    assert.equal(porId['plugin:claude-animation@claude-animation-skill'].ok, false)
+    assert.match(porId['plugin:claude-animation@claude-animation-skill'].corrigir, /\/plugins/)
+    assert.ok(itens.some((item) => !item.ok && item.nome.includes('AGENTS.md')))
+    for (const item of itens.filter((item) => item.corrigir?.startsWith('motion-setup instalar'))) {
+      assert.match(item.corrigir, /--agente codex/, item.id)
+    }
+    assert.ok(!chamadas.some((cmd) => cmd.startsWith('claude ')))
+  })
+
+  test('não instala plugins às cegas se o CLI não conseguir listar os instalados', async () => {
+    const chamadas = []
+    const exec = (cmd, args) => {
+      chamadas.push([cmd, ...args].join(' '))
+      return { status: 0, stdout: 'json inválido', stderr: '' }
+    }
+    const { manual } = await instalar({ agente: 'codex', estudio: tmp('estudio-'), home: tmp('home-'), exec, semSistema: true })
+    assert.ok(manual.some((aviso) => aviso.includes('codex plugin list')))
+    assert.ok(!chamadas.some((cmd) => cmd.includes('plugin add') || cmd.includes('marketplace add') || cmd.startsWith('claude ')))
+  })
+
+  test('instala dependências pelo Codex e registra cada marketplace só uma vez', async () => {
+    const estudio = tmp('estudio-')
+    const home = tmp('home-')
+    const { exec, chamadas } = execFalso({ ok: ['codex ', 'npm ', 'npx ', 'playwright-cli '] })
+    await instalar({ agente: 'codex', estudio, home, exec, semSistema: true })
+    assert.ok(fs.existsSync(path.join(estudio, 'AGENTS.md')))
+    for (const comando of [
+      'npx -y skills@1.7.2 add remotion-dev/skills -a codex --skill * -y',
+      'playwright-cli install --skills=agents',
+      'codex plugin marketplace add anthropics/claude-plugins-official',
+      'codex plugin marketplace add buildwithhanif/claude-animation-skill',
+      'codex plugin add superpowers@claude-plugins-official',
+      'codex plugin add frontend-design@claude-plugins-official',
+      'codex plugin add claude-animation@claude-animation-skill',
+    ]) {
+      assert.equal(chamadas.filter((cmd) => cmd === comando).length, 1, comando)
+    }
+    assert.ok(!chamadas.some((cmd) => cmd.startsWith('claude ') || cmd.includes('-a claude-code')))
+  })
+
+  test('preserva marketplaces e plugins instalados, inclusive os desabilitados', async () => {
+    const { exec, chamadas } = execFalso({
+      ok: ['codex '],
+      marketplaces: [{ name: 'claude-plugins-official' }],
+      plugins: [
+        { pluginId: 'superpowers@claude-plugins-official', enabled: true },
+        { pluginId: 'claude-animation@claude-animation-skill', enabled: false },
+      ],
+    })
+    const { manual } = await instalar({ agente: 'codex', estudio: tmp('estudio-'), home: tmp('home-'), exec, semSistema: true })
+    assert.deepEqual(chamadas.filter((cmd) => cmd.includes('plugin add') || cmd.includes('marketplace add')), [
+      'codex plugin add frontend-design@claude-plugins-official',
+    ])
+    assert.ok(manual.some((aviso) => aviso.includes('claude-animation') && aviso.includes('/plugins')))
   })
 })
 

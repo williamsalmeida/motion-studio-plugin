@@ -4,6 +4,6 @@
 entrada=$(cat)
 case "$entrada" in
   *render.mjs*|*vo.mjs*|*voice-test.mjs*)
-    printf '%s' "$entrada" | exec node "$(dirname "$0")/gate.mjs" ;;
+    printf '%s' "$entrada" | exec node "$(dirname "$0")/gate.mjs" "$@" ;;
 esac
 exit 0

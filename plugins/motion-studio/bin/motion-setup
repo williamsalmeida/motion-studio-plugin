@@ -3,13 +3,14 @@
 // a chave da ElevenLabs. Rode sem argumentos para a verificação.
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
 
 const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib')
 const S = await import(pathToFileURL(path.join(LIB, 'setup.mjs')).href)
 const { acharEstudio } = await import(pathToFileURL(path.join(LIB, 'state.mjs')).href)
 const { chaveElevenLabs, pedidoDeChave } = await import(pathToFileURL(path.join(LIB, 'env.mjs')).href)
 
-const AJUDA = `motion-setup <comando> [--estudio <pasta>]
+const AJUDA = `motion-setup <comando> [--estudio <pasta>] [--agente claude|codex]
 
   verificar                       checklist da máquina, do estúdio, dos plugins e das skills (padrão)
   instalar --estudio <pasta>      cria ou completa o estúdio e instala o que falta (idempotente)
@@ -17,17 +18,8 @@ const AJUDA = `motion-setup <comando> [--estudio <pasta>]
            [--sem-claude]         não instala plugins do Claude Code
   voz                             confere a chave da ElevenLabs no .env do estúdio (sem mostrá-la)
 
+Agente: --agente, sessão do Codex ou, por padrão, Claude Code.
 Estúdio: --estudio, MOTION_STUDIO_DIR, ou a pasta com films/ acima da atual.`
-
-const argv = process.argv.slice(2)
-const flag = (k) => argv.includes(`--${k}`)
-const opt = (k) => {
-  const i = argv.indexOf(`--${k}`)
-  return i >= 0 ? argv[i + 1] : undefined
-}
-const cmd = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--estudio') ?? 'verificar'
-const estudioArg = opt('estudio') ?? process.env.MOTION_STUDIO_DIR
-const estudio = estudioArg ? path.resolve(estudioArg.replace(/^~(?=\/|$)/, process.env.HOME ?? '~')) : acharEstudio(process.cwd())
 
 function imprimir(itens) {
   let grupo = ''
@@ -42,32 +34,48 @@ function imprimir(itens) {
 }
 
 async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      agente: { type: 'string' },
+      estudio: { type: 'string' },
+      'sem-sistema': { type: 'boolean' },
+      'sem-claude': { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  })
+  const cmd = values.help ? 'ajuda' : positionals[0] ?? 'verificar'
+  const sessaoCodex = !process.env.CLAUDECODE && (process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID)
+  const agente = values.agente ?? (sessaoCodex ? 'codex' : 'claude')
+  if (!Object.hasOwn(S.AGENTES, agente)) throw new Error('use --agente claude ou --agente codex')
+  const estudioArg = values.estudio ?? process.env.MOTION_STUDIO_DIR
+  const estudio = estudioArg ? path.resolve(estudioArg.replace(/^~(?=\/|$)/, process.env.HOME ?? '~')) : acharEstudio(process.cwd())
+  const verificar = async () => imprimir(await S.verificar({ estudio, agente }))
+
   switch (cmd) {
     case 'ajuda':
     case 'help':
       console.log(AJUDA)
       return 0
     case 'verificar':
-      if (flag('help')) {
-        console.log(AJUDA)
-        return 0
-      }
-      return imprimir(await S.verificar({ estudio }))
+      return verificar()
     case 'instalar': {
       if (!estudio) {
-        console.error('motion-setup: diga onde fica (ou ficará) o estúdio: motion-setup instalar --estudio ~/projects/motion-studio')
+        console.error(`motion-setup: indique a pasta do estúdio: motion-setup instalar --agente ${agente} --estudio ~/projects/motion-studio`)
         return 1
       }
       console.log(`estúdio: ${estudio}`)
-      const { feito, manual } = await S.instalar({ estudio, semSistema: flag('sem-sistema'), semClaude: flag('sem-claude'), log: (s) => console.log(s) })
+      const { feito, manual } = await S.instalar({ estudio, agente, semSistema: values['sem-sistema'], semClaude: values['sem-claude'], log: console.log })
       if (feito.length) console.log(`\nfeito:\n${feito.map((f) => `  ✔ ${f}`).join('\n')}`)
       if (manual.length) console.log(`\nfalta fazer à mão:\n${manual.map((m) => `  ✖ ${m}`).join('\n')}`)
       console.log('\nverificação final:')
-      const r = imprimir(await S.verificar({ estudio }))
+      const resultado = await verificar()
       if (feito.some((f) => f.startsWith('plugin') || f.startsWith('marketplace') || f.startsWith('skill'))) {
-        console.log('\nplugins ou skills novos entram na próxima sessão do Claude Code (ou depois de /reload-plugins).')
+        console.log(agente === 'codex'
+          ? '\nAbra uma nova sessão do Codex no estúdio e revise os hooks em /hooks.'
+          : '\nplugins ou skills novos entram na próxima sessão do Claude Code (ou depois de /reload-plugins).')
       }
-      return r
+      return resultado
     }
     case 'voz': {
       if (!estudio) {
@@ -89,4 +97,9 @@ async function main() {
   }
 }
 
-process.exitCode = await main()
+try {
+  process.exitCode = await main()
+} catch (error) {
+  console.error(`motion-setup: ${error instanceof Error ? error.message : error}`)
+  process.exitCode = 1
+}

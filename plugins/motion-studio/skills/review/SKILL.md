@@ -8,6 +8,11 @@ description: Use antes de mostrar qualquer quadro, prévia ou vídeo de um filme
 Nada chega ao usuário sem passar pelo ciclo abaixo. Ele vale para quadros de
 estilo, animatic e render.
 
+No Codex, use o caminho absoluto dos comandos `motion-*` em `../../bin/`,
+relativo à pasta deste `SKILL.md`. Rode-os a partir do estúdio. Antes do
+primeiro vídeo de revisão, confira `motion-production portao <id> previa`.
+Só prossiga com código de saída 0.
+
 ## Ciclo de qualidade (antes de mostrar)
 
 1. Rode `node --test films/<id>/tests/*.test.mjs` e
@@ -28,12 +33,17 @@ estilo, animatic e render.
      quadro com o primeiro. Se o perfil saiu errado, corrija a decisão com
      `motion-production decidir`, não a medição.
 3. Rode `node films/<id>/render.mjs sheet --tag vN` e **olhe** a folha
-   (Read na imagem).
-4. Peça a rubrica ao agente `motion-studio:frame-reviewer`. Ele não viu
-   você construir. Passe o id, a fase, o caminho da folha (no estilo, dos
-   quadros A/B) e os relatórios do passo 2. Ele devolve os 20 pontos com
-   evidência, classifica cada achado de `movimento` e `slide` como real
-   ou alarme falso e aponta os bugs bloqueantes.
+   com a ferramenta de imagens (`view_image` ou `Read`).
+4. Peça uma revisão independente. Passe o id, a fase, o caminho da folha
+   (no estilo, dos quadros A/B) e os relatórios do passo 2.
+   - Claude Code: use o agente `motion-studio:frame-reviewer`.
+   - Codex: se puder delegar, use um subagente sem histórico da produção.
+     Passe os caminhos absolutos de `../../agents/frame-reviewer.md` e
+     `../../bin/` a partir desta pasta. Peça que siga a rubrica do arquivo.
+     Sem delegação, peça uma revisão em outra sessão com as mesmas instruções.
+   - Aguarde os 20 pontos com evidência, a classificação dos achados de
+     `movimento` e `slide` e os bugs bloqueantes. Não substitua a revisão
+     independente pela sua própria nota.
 5. Decida pela nota (de 20):
    - **17–20:** pode mostrar, se não houver bug bloqueante;
    - **13–16:** corrija os pontos que falharam e volte ao passo 1;
@@ -77,12 +87,13 @@ ciclo.
    parada, quantidade de achados), cada achado de `movimento` e `slide` com
    a classificação do revisor e as liberações da rodada
    (`motion-production status <id>`).
-6. Abra a página para o usuário com `open out/<id>/review/index.html`.
+6. Entregue o caminho da página de revisão. No macOS, se permitido, abra-a
+   com `open out/<id>/review/index.html`.
 
 ## Render final (depois de `aprovar <id> animatic`)
 
-1. Se existe um render anterior, mova-o para `out/<id>/archive/` com um nome
-   descritivo.
+1. Rode `motion-production portao <id> final`. Só com saída 0, arquive o
+   render anterior, se existir, em `out/<id>/archive/` com um nome descritivo.
 2. Rode `node films/<id>/render.mjs video --workers 6`.
 3. Rode `motion-check <id> --final`. Ele mede o arquivo entregue de cada
    formato na forma estrita: duração, tamanho, taxa de quadros, `yuv420p`,
