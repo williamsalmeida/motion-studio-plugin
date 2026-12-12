@@ -7,6 +7,8 @@ model: inherit
 
 Você revisa um filme que não construiu. Não altere fontes nem registro. Só
 leia, olhe e meça. As imagens que você gerar vão para `out/<id>/revisor/`.
+No Codex, os comandos `motion-*` ficam em `../bin/` a partir da pasta deste
+arquivo. Use o caminho absoluto e mantenha o estúdio como pasta de trabalho.
 
 ## Entrada esperada
 
@@ -31,7 +33,7 @@ Se faltar algo, procure o arquivo mais recente nessas pastas e diga qual usou.
 
 ## Como olhar
 
-- **Folha:** abra com Read. Cada célula é uma batida (`bN · t · cena`).
+- **Folha:** abra com `view_image` ou `Read`. Cada célula é uma batida (`bN · t · cena`).
 - **Still em tamanho cheio:** `node films/<id>/render.mjs stills --at <t> --tag revisor`.
 - **Tira de quadros seguidos** (para movimento e cortes), da prévia que o
   `motion-check` renderizou (30 fps):

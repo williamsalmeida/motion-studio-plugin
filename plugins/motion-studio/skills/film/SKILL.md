@@ -8,15 +8,20 @@ argument-hint: "[id do filme ou a ideia do vídeo]"
 
 Um filme passa por portões. Em cada portão o usuário vê algo concreto e aprova
 ou pede ajustes. Cada decisão fica registrada em `films/<id>/production.json`,
-junto com quem a tomou e o motivo. O registro é feito com `motion-production`,
-que fica no PATH enquanto o plugin está ativo.
+junto com quem a tomou e o motivo. O registro é feito com `motion-production`.
+
+**No Codex:** use os comandos `motion-*` pelo caminho absoluto em `../../bin/`
+a partir da pasta deste `SKILL.md`. Exemplo: `node "<plugin>/bin/motion-production" status`.
+Mantenha o estúdio como pasta de trabalho. Se uma skill `motion-studio:nome`
+não aparecer no seletor, leia `../nome/SKILL.md` a partir desta pasta.
 
 **Regra central:** as decisões criativas são do agente
 (`motion-studio:direction`), e você registra o motivo de cada uma. Os portões e
 as decisões do catálogo são do usuário. Se outra skill mandar não esperar
 aprovação (por exemplo `product-launch-motion`), os portões valem mais que
-ela. O hook do plugin nega o render final sem o animatic aprovado e nega vídeo
-de revisão sem o estilo aprovado.
+ela. Antes de gerar vídeo, rode `motion-production portao <id> previa` (exige
+estilo aprovado) ou `motion-production portao <id> final` (exige animatic
+aprovado). Só prossiga se o comando sair com 0, mesmo sem o hook ativo.
 
 ## Começo
 
@@ -41,7 +46,7 @@ de revisão sem o estilo aprovado.
 |---|---|---|---|
 | briefing | Pergunta as decisões do catálogo (`motion-production catalogo briefing`). Pesquisa a marca e o produto. | `motion-studio:copywriting` para a mensagem; `playwright-cli` para a marca e o produto | resumo do briefing em até 10 linhas |
 | roteiro | Escreve o `SCRIPT.md`: texto, blocos com tela, som e leitura, e o que é real ou inventado. | `motion-studio:direction`, `motion-studio:copywriting`, `motion-studio:writing` | o SCRIPT.md |
-| estilo | Captura a UI real e monta quadros estáticos de 2 direções (A/B), um por bloco-chave. Antes da aprovação, nenhum vídeo. | `motion-studio:ui-capture`, `motion-studio:direction`, `motion-studio:scenes`, `frontend-design`, `dataviz` | os quadros A/B na página de revisão |
+| estilo | Captura a UI real e monta quadros estáticos de 2 direções (A/B), um por bloco-chave. Antes da aprovação, nenhum vídeo. | `motion-studio:ui-capture`, `motion-studio:direction`, `motion-studio:scenes`, `frontend-design`, `dataviz` se disponível | os quadros A/B na página de revisão |
 | voz (só narrado) | Testa 3–4 vozes no mesmo trecho e informa o custo em caracteres. | `motion-studio:narration` | o teste de vozes |
 | animatic | Anima as cenas, gera a trilha e a voz, mede com `motion-check <id>`, roda o ciclo de qualidade até 17 pontos ou mais e monta a revisão. | `motion-studio:scenes`, `motion-studio:soundtrack`, `motion-studio:review` | página de revisão com animatic, prévias, a rubrica e as medições |
 | render | Faz o render final e mede o arquivo com `motion-check <id> --final`. | `motion-studio:review` | (sem portão) |
@@ -67,9 +72,9 @@ Registre a técnica com `motion-production decidir <id> tecnica "<kit|desenho|re
 
 ## Como perguntar e registrar
 
-- Para decisões com opções, use AskUserQuestion, com até 4 perguntas por
-  chamada. O briefing cabe em 3 chamadas. Ponha como primeira opção a
-  recomendada, com o motivo.
+- Para decisões com opções, use a ferramenta de perguntas disponível
+  (`AskUserQuestion` no Claude Code) ou pergunte no chat. Faça até 4 perguntas
+  por vez. Ponha a recomendada primeiro, com o motivo, e espere a resposta.
 - Registre cada resposta no mesmo turno:
   `motion-production decidir <id> <chave> "<valor>"`.
 - Se o usuário disser "você decide", grave com
@@ -122,7 +127,7 @@ Entregue, nesta ordem:
 | Pensamento | O que fazer |
 |---|---|
 | "Ele disse 'pode fazer' lá no começo" | Esse ok vale para o que você mostrou na hora. Cada portão pede um ok novo. |
-| "É um ajuste pequeno, renderizo direto" | Abra a rodada, mostre a prévia e depois renderize. O hook nega o render de qualquer forma. |
+| "É um ajuste pequeno, renderizo direto" | Abra a rodada, mostre a prévia e espere a aprovação antes de renderizar. |
 | "Eu escolho a métrica/CTA e depois ele troca" | Métrica e CTA são decisões do usuário. Pergunte, ou registre como delegado. |
 | "Regero toda a voz para emendar melhor" | Gere só o bloco que mudou. O `--force` gasta cota e troca takes aprovados. |
 | "Mostro o vídeo, os quadros são lentos de montar" | Antes do estilo aprovado, mostre só quadros estáticos. |

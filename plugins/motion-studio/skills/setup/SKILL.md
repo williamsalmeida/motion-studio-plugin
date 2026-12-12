@@ -6,9 +6,14 @@ argument-hint: "[pasta do estúdio]"
 
 # Setup do estúdio de motion
 
-O `motion-setup`, que fica no PATH enquanto o plugin está ativo, deixa a
-máquina pronta. Ele é idempotente: só cria ou instala o que falta e nunca
-sobrescreve um arquivo existente.
+O `motion-setup` só cria ou instala o que falta. Nunca substitui os arquivos
+de configuração do usuário.
+
+**No Codex:** resolva `../../bin/` a partir da pasta deste `SKILL.md`, não
+da pasta de trabalho. Use o caminho absoluto em cada chamada, por exemplo
+`node "<plugin>/bin/motion-setup" verificar --agente codex`. Passe
+`--agente codex` também ao instalar. Não presuma que o plugin alterou o PATH.
+No Claude Code, use os comandos abaixo como estão.
 
 ## Passos
 
@@ -21,17 +26,19 @@ sobrescreve um arquivo existente.
    - **máquina:** ffmpeg pelo Homebrew no macOS. Node 22+ e a instalação do
      Homebrew ficam com o usuário; o script diz como.
    - **estúdio:** `films/`, `assets/`, `out/`, `package.json` com Playwright,
-     `films/` como ESM, `CLAUDE.md` com as regras, `.gitignore` com `.env`
-     e `.env`/`.env.example`. Depois roda `npm install` e instala o Chromium.
+     `films/` como ESM, regras em `AGENTS.md` (Codex) ou `CLAUDE.md` (Claude
+     Code), `.gitignore` com `.env` e `.env`/`.env.example`. Depois roda
+     `npm install` e instala o Chromium.
    - **skills:** Remotion no estúdio (`npx skills`), `playwright-cli` (npm
-     global com a skill).
+     global com a skill). No Codex, as skills do estúdio vão para `.agents/skills/`.
    - **plugins:** `superpowers`, `frontend-design` (se não houver uma skill
      pessoal com esse nome) e `claude-animation`.
-4. Leia o bloco "falta fazer à mão" e passe cada item ao usuário. Comando que
-   precisa de senha (sudo) ele roda com `! <comando>` no prompt.
-5. Plugins e skills novos só aparecem na próxima sessão ou depois de
-   `/reload-plugins`. Avise.
-6. Termine com `motion-setup verificar` e mostre o resultado.
+4. Passe ao usuário o bloco "falta fazer à mão". Se um comando exigir senha,
+   peça que ele o execute no terminal.
+5. Mostre a verificação final. Se precisar repetir, use `motion-setup verificar --estudio <pasta>`.
+6. Oriente o usuário a abrir uma nova sessão no estúdio. No Codex CLI, peça
+   que revise e autorize os dois hooks do Motion Studio em `/hooks`. Até lá,
+   eles não rodam. No Claude Code, também é possível usar `/reload-plugins`.
 
 ## Chave da ElevenLabs (só para filme narrado)
 

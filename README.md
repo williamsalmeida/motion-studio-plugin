@@ -1,6 +1,6 @@
 # motion-studio
 
-Um estúdio de motion design dentro do Claude Code.
+Um estúdio de motion design para Codex e Claude Code.
 
 O motion-studio é o estúdio inteiro, com todas as funções de uma produção:
 direção criativa, cenas, captura de telas, narração, trilha, revisão,
@@ -27,26 +27,53 @@ precisa e cria a pasta de trabalho onde os filmes ficam.
 
 ## Montar o estúdio numa máquina nova
 
-Pré-requisitos: [Claude Code](https://code.claude.com) e Node 22+. No macOS,
-o [Homebrew](https://brew.sh) instala o ffmpeg sozinho.
+Use Node 22+ e um dos agentes abaixo. No macOS, o setup usa o
+[Homebrew](https://brew.sh) para instalar o ffmpeg.
+
+### Codex
+
+Use o [Codex CLI](https://developers.openai.com/codex/cli/) com suporte a
+`codex plugin`. Não precisa instalar o Claude Code.
 
 ```bash
-# 1. o estúdio (uma vez por máquina)
-claude plugin marketplace add williamsalmeida/motion-studio-plugin
-claude plugin install motion-studio@motion-studio-plugins
-
-# 2. o equipamento e a pasta de trabalho: abra o Claude Code e rode
-/motion-studio:setup
-#    ou, direto no terminal:
-motion-setup instalar --estudio ~/projects/motion-studio
+codex plugin marketplace add williamsalmeida/motion-studio-plugin
+codex plugin add motion-studio@motion-studio-plugins
 ```
 
-O setup é idempotente. Ele só instala o que falta e nunca sobrescreve um
-arquivo existente. Para ver o estado sem instalar nada, rode
-`motion-setup verificar`.
+1. Abra o Codex CLI. Em `/hooks`, revise e autorize `SessionStart` e
+   `PreToolUse` do Motion Studio. [Os hooks só rodam depois da autorização](https://learn.chatgpt.com/docs/hooks).
+2. Digite `$`, selecione `motion-studio:setup` e indique a pasta do estúdio,
+   por exemplo `~/projects/motion-studio`. O setup cria `AGENTS.md`, instala
+   as skills em `.agents/skills/` e usa o CLI `codex` para os plugins.
+3. Abra uma nova sessão na pasta do estúdio. Selecione `motion-studio:film`
+   com `$` e descreva o vídeo ou informe o id de um filme existente.
 
-Plugins e skills novos entram na próxima sessão do Claude Code, ou depois de
-`/reload-plugins`.
+No terminal, se os comandos `motion-*` não estiverem no PATH, use o caminho
+de `bin/` do plugin. Exemplo a partir da raiz deste repositório:
+
+```bash
+node plugins/motion-studio/bin/motion-setup verificar --agente codex --estudio ~/projects/motion-studio
+```
+
+### Claude Code
+
+Instale o [Claude Code](https://code.claude.com) e rode:
+
+```bash
+claude plugin marketplace add williamsalmeida/motion-studio-plugin
+claude plugin install motion-studio@motion-studio-plugins
+```
+
+Abra o Claude Code e rode `/motion-studio:setup`. Use `/reload-plugins` ou
+abra uma nova sessão para carregar os plugins e as skills.
+
+### Usar o mesmo estúdio nos dois agentes
+
+Rode o setup de cada agente na mesma pasta. Ele preserva os filmes, o
+`.env` e as regras existentes. Cada agente ganha seu arquivo de instruções:
+`AGENTS.md` ou `CLAUDE.md`. Para conferir sem instalar, use
+`motion-setup verificar --agente codex` ou `motion-setup verificar --agente claude`.
+Fora de uma sessão do Codex, o padrão é Claude Code.
 
 ### Narração (só quando o filme for narrado)
 
@@ -59,13 +86,16 @@ valor. Enquanto a chave faltar, os scripts de voz são bloqueados.
 
 ## Trabalhar com o estúdio
 
+No Codex, use o seletor de skills (`$`) ou peça, por exemplo,
+“Use motion-studio:film para retomar reel-de-lancamento”. No Claude Code:
+
 ```text
 /motion-studio:film vídeo de 30 s do produto para o Instagram
 /motion-studio:film reel-de-lancamento      # retoma um filme na etapa em que parou
 /motion-studio:setup                        # confere ou completa a máquina
 ```
 
-Ao abrir uma sessão na pasta de trabalho, o estúdio mostra:
+Com os hooks ativos, ao abrir uma sessão na pasta de trabalho, o estúdio mostra:
 
 - os filmes em produção;
 - o que falta você decidir;
@@ -97,7 +127,9 @@ As aprovações são cobradas em três camadas:
    - nega `render.mjs video|gif` sem o animatic aprovado;
    - nega `render.mjs animatic|preview` sem o estilo aprovado;
    - nega os scripts de voz enquanto a chave faltar;
-   - pede confirmação para `vo.mjs --force`.
+   - para `vo.mjs --force` ou um render sem filme identificado ou sem
+     `production.json`, pede confirmação no Claude Code. No Codex, bloqueia
+     o comando e deixa a execução manual a cargo do usuário.
 
    Ler ou buscar esses arquivos não aciona nada.
 3. **Rodada de ajuste:** derruba as aprovações a partir da etapa afetada.
@@ -146,7 +178,9 @@ qualidade e no render final; você não precisa chamá-lo.
 
 Uma medição que bloqueia e não pôde ser feita (a prévia não renderizou, por
 exemplo) também trava. `movimento` e `slide` só rodam no modo revisão. O
-agente `frame-reviewer` classifica cada achado como real ou alarme falso.
+revisor `frame-reviewer` classifica cada achado como real ou alarme falso.
+No Codex, um subagente sem histórico da produção ou uma sessão separada
+segue a mesma rubrica de `agents/frame-reviewer.md`.
 Os relatórios ficam em `out/<id>/check/revisao-<fmt>.json` e
 `out/<id>/check/final-<fmt>.json`.
 
@@ -192,11 +226,11 @@ fonte oficial e continua recebendo atualizações.
 | `direction` (base: `product-launch-motion`) | AbubakrChan/product-launch-motion, MIT. Os vídeos de exemplo não são licenciados. | **cópia adaptada** em `skills/direction/`, com a técnica original e a `LICENSE` | O original traz as preferências do autor e manda não esperar aprovação, o que contradiz as aprovações do estúdio. A versão fica fixa. |
 | `copywriting`, `writing` | skills do autor, sem fonte pública | **incluídas** em `skills/` | Não existem em outro lugar. |
 | `claude-animation` | plugin MIT (buildwithhanif/claude-animation-skill) | **instalado** pelo setup | Plugin completo (rigs, scripts), com atualizações do autor. |
-| `remotion-*` (12 skills) | remotion-dev/skills, sem licença declarada | **instalado** na pasta de trabalho (`npx skills add`, com a versão do CLI fixa) | Sem licença declarada, não dá para copiar. |
-| `playwright-cli` | `@playwright/cli`, Apache-2.0; a skill vem dentro do pacote | **instalado** (npm global, depois `playwright-cli install --skills --global`) | A skill precisa estar na mesma versão do binário. |
+| `remotion-*` | remotion-dev/skills, sem licença declarada | **instalado** na pasta de trabalho (`npx skills add`, com a versão do CLI fixa) | Sem licença declarada, não dá para copiar. |
+| `playwright-cli` | `@playwright/cli`, Apache-2.0; a skill vem dentro do pacote | **instalado** (npm global; skill no estúdio para Codex, global para Claude Code) | A skill precisa estar na mesma versão do binário. |
 | `superpowers` | plugin oficial | **instalado** | Plugin com hooks próprios, no marketplace oficial. |
 | `frontend-design` | plugin oficial | **instalado** se não houver uma skill pessoal com o mesmo nome | Evita duplicata. |
-| `dataviz` | embutida no Claude | nada | Já vem com o Claude. |
+| `dataviz` | opcional | nada | Quando não estiver disponível, o estúdio desenha os gráficos com o kit. |
 | ffmpeg, Playwright, Chromium | Homebrew e npm | **instalados** | São usados para renderizar. |
 
 O campo `dependencies` do `plugin.json` não instala nada. Se uma dependência
@@ -206,12 +240,15 @@ setup. Por isso as dependências ficam no `motion-setup`.
 ## Estrutura
 
 ```text
-.claude-plugin/marketplace.json     marketplace "motion-studio-plugins"
+.agents/plugins/marketplace.json    marketplace do Codex
+.claude-plugin/marketplace.json     marketplace do Claude Code
 plugins/motion-studio/
+├── .codex-plugin/plugin.json       manifesto do Codex
+├── .claude-plugin/plugin.json      manifesto do Claude Code
 ├── skills/                         film, setup, direction, scenes, ui-capture, narration, soundtrack, review, copywriting, writing
 ├── agents/frame-reviewer.md        revisor independente: rubrica de 20 pontos e achados das medições
-├── hooks/hooks.json                SessionStart (contexto e equipamento) + PreToolUse (aprovações)
-├── bin/                            motion-setup, motion-production, motion-new-film, motion-check (no PATH com o plugin ativo)
+├── hooks/                          codex.json e hooks.json: SessionStart e PreToolUse
+├── bin/                            motion-setup, motion-production, motion-new-film, motion-check
 ├── kit/base, kit/narrated          filme sem narração e a sobreposição narrada
 ├── workspace/                      modelo da pasta de trabalho que o setup cria
 ├── scripts/lib/                    catálogo do fluxo, estado, setup, dependências, .env
@@ -221,14 +258,21 @@ plugins/motion-studio/
 
 ## Atualizar
 
-Mudança no estúdio: suba a `version` em `plugins/motion-studio/.claude-plugin/plugin.json`,
-rode os testes, faça o commit e o push. Nas outras máquinas:
+Na publicação, mantenha a mesma `version` em `plugins/motion-studio/.codex-plugin/plugin.json`
+e `plugins/motion-studio/.claude-plugin/plugin.json`. Nas outras máquinas,
+rode os comandos do agente usado:
 
 ```bash
+# Codex
+codex plugin marketplace upgrade motion-studio-plugins
+codex plugin add motion-studio@motion-studio-plugins
+
+# Claude Code
 claude plugin marketplace update motion-studio-plugins
 claude plugin update motion-studio@motion-studio-plugins
-motion-setup verificar        # se a mudança trouxe dependência nova: motion-setup instalar
 ```
+
+Abra uma nova sessão, revise os hooks alterados e rode a skill de setup.
 
 ## Licença
 
@@ -256,6 +300,18 @@ Os testes de integração usam o ffmpeg do PATH e o Playwright do estúdio de
 trabalho: `MOTION_STUDIO_NODE_MODULES` aponta o node_modules exato,
 `MOTION_STUDIO_DIR` aponta o estúdio, e sem nenhum dos dois vale
 `~/projects/motion-studio`.
+
+Para testar a instalação do clone sem trocar a origem de um marketplace já
+cadastrado, rode na raiz do repositório:
+
+```bash
+(
+  export CODEX_HOME="$(mktemp -d)"
+  codex plugin marketplace add "$PWD"
+  codex plugin add motion-studio@motion-studio-plugins
+  codex plugin list --marketplace motion-studio-plugins
+)
+```
 
 Com o repositório clonado, `claude --plugin-dir plugins/motion-studio`
 carrega o estúdio sem instalar. Com o marketplace apontando para o clone

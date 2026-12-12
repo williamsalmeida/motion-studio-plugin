@@ -1,0 +1,20 @@
+{
+  "name": "motion-studio-plugins",
+  "interface": {
+    "displayName": "Motion Studio"
+  },
+  "plugins": [
+    {
+      "name": "motion-studio",
+      "source": {
+        "source": "local",
+        "path": "./plugins/motion-studio"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Design"
+    }
+  ]
+}

@@ -9,6 +9,9 @@ A voz é gerada uma vez e fica versionada em `films/<id>/audio/vo/`. O render
 só lê arquivos. Quem manda no tempo é a voz: `timeline.js` posiciona cada
 bloco numa batida e ancora cada ação numa palavra.
 
+No Codex, localize `motion-setup` em `../../bin/` a partir da pasta deste
+`SKILL.md` e use `node "<plugin>/bin/motion-setup" voz --agente codex` no estúdio.
+
 ## Ordem
 
 0. **Chave:** rode `motion-setup voz`. Se faltar a chave, peça ao usuário
@@ -31,7 +34,9 @@ bloco numa batida e ancora cada ação numa palavra.
 
 - **Cota:** o plano Starter tem 40 mil caracteres por mês. O cache é por take
   do próprio bloco, então mudar um bloco não rerola os vizinhos. O `--force`
-  regera tudo: só com pedido explícito (o hook pede confirmação).
+  regera tudo: só com pedido explícito. O Claude Code pede confirmação.
+  No Codex, o hook bloqueia essa opção. Explique o custo e deixe o usuário
+  executar o comando no terminal se quiser prosseguir.
 - **Siglas:** escreva a grafia fonética colada ("ipetêú", "elegêpêdê").
   Sigla crua vira palavra ("íptu"). Com espaço ou hífen a voz para entre as
   letras e soa robótica. Para conferir sem ouvir: a sigla dura 0,6–0,7 s no

@@ -18,11 +18,10 @@
 
 ## Loop before you show me anything
 1. Render one frame per beat as a contact sheet and LOOK at it.
-2. Score it 1-10 on: hook in first 2s, readability at phone size,
-   motion quality, variety, brand accuracy, sound sync.
-3. Fix the 3 worst problems. Repeat until every score is 8+.
-4. Only then do the full render.
+2. Follow `motion-studio:review`: require 17/20 or more and no blocking bugs.
+3. Only render the final video after explicit animatic approval.
 
 ## Fluxo
-- Todo filme segue o plugin motion-studio: `/motion-studio:film` para criar ou retomar, `/motion-studio:setup` para conferir a máquina.
+- Use a skill `motion-studio:film` para criar ou retomar e `motion-studio:setup` para conferir a máquina.
+- No Codex, localize os comandos `motion-*` em `../../bin/` a partir da pasta da skill. Use o caminho absoluto e passe `--agente codex` ao `motion-setup`.
 - Estado de cada filme (decisões, aprovações, rodadas): `films/<id>/production.json`, via `motion-production`.

@@ -1,6 +1,8 @@
 // O que o fluxo usa além do próprio plugin, e como cada item chega numa
 // máquina nova. A decisão (copiar ou instalar) e o motivo estão no README.
 
+export const MARKETPLACE_OFICIAL = 'anthropics/claude-plugins-official'
+
 /**
  * Plugins instalados pelo setup (escopo de usuário).
  * `skillEquivalente`: se uma skill pessoal com esse nome já existe, o plugin não é preciso.

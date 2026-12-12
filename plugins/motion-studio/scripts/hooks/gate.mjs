@@ -37,6 +37,11 @@ function estudioDo(comando, cwd, acharEstudio) {
 const resposta = (decisao, motivo) =>
   JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decisao, permissionDecisionReason: motivo } })
 
+function confirmar(motivo) {
+  if (!process.argv.includes('--codex')) return resposta('ask', motivo)
+  return resposta('deny', `${motivo} O Codex não aceita confirmação neste hook. Se quiser prosseguir, o usuário deve executar o comando no terminal.`)
+}
+
 /**
  * @param {{ tool_name?: string, tool_input?: { command?: string }, cwd?: string }} entrada
  * @returns {Promise<string|null>} JSON da decisão, ou null para seguir o fluxo normal
@@ -57,21 +62,19 @@ export async function decidirPortao(entrada) {
     const estudio = estudioDo(comando, entrada.cwd, E.acharEstudio)
     if (estudio && !temChaveElevenLabs(estudio)) return resposta('deny', pedidoDeChave(estudio))
   }
-  if (voForce && !render) {
-    return resposta('ask', 'vo.mjs --force regera TODOS os blocos na ElevenLabs: gasta a cota mensal e troca takes que o usuário já aprovou. Confirme só se ele pediu isso.')
-  }
-  if (!render) return null
+  const avisoVoz = voForce ? confirmar('vo.mjs --force regera TODOS os blocos na ElevenLabs: gasta a cota mensal e troca takes que o usuário já aprovou. Confirme só se ele pediu isso.') : null
+  if (!render) return avisoVoz
 
   const acao = ACAO_DO_MODO[render[1]]
   const tipo = acao === 'final' ? 'o render final' : 'um vídeo de revisão'
   const id = filmeDo(comando, entrada.cwd)
-  if (!id) return resposta('ask', `Não identifiquei o filme deste comando (${tipo}). Confirme que o usuário aprovou.`)
+  if (!id) return confirmar(`Não identifiquei o filme deste comando (${tipo}). Confirme que o usuário aprovou.`)
   const estudio = estudioDo(comando, entrada.cwd, E.acharEstudio)
   if (!estudio || !fs.existsSync(E.caminhoProducao(estudio, id))) {
-    return resposta('ask', `O filme ${id} não tem production.json (é anterior ao plugin motion-studio). Confirme que o usuário aprovou ${tipo}.`)
+    return confirmar(`O filme ${id} não tem production.json (é anterior ao plugin motion-studio). Confirme que o usuário aprovou ${tipo}.`)
   }
   const r = E.portao(E.lerProducao(estudio, id), acao)
-  return r.ok ? null : resposta('deny', r.motivo)
+  return r.ok ? avisoVoz : resposta('deny', r.motivo)
 }
 
 async function lerStdin() {

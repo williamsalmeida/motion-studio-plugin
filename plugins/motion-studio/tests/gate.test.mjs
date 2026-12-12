@@ -63,6 +63,16 @@ test('vo.mjs --force pede confirmação', async () => {
   assert.equal(decisao(await decidirPortao(bash('node films/demo/audio/vo.mjs --force', '/tmp'))), 'ask')
 })
 
+test('um render aprovado no mesmo comando não libera a regravação da voz', async () => {
+  const dir = estudio(['briefing', 'roteiro', 'estilo'])
+  fs.writeFileSync(path.join(dir, '.env'), 'ELEVENLABS_API_KEY=sk_teste\n')
+  const entrada = bash('node films/demo/audio/vo.mjs --force && node films/demo/render.mjs preview', dir)
+  assert.equal(decisao(await decidirPortao(entrada)), 'ask')
+  const codex = spawnSync('sh', [FILTRO, '--codex'], { input: JSON.stringify(entrada), encoding: 'utf8' })
+  assert.equal(decisao(codex.stdout), 'deny')
+  assert.match(codex.stdout, /--force/)
+})
+
 test('ler, buscar ou editar os scripts não aciona o portão', async () => {
   const dir = estudio(['briefing'])
   for (const c of ['grep -n "render.mjs video" films/demo/README.md', 'cat films/demo/audio/vo.mjs', "sed -n '1,20p' films/demo/render.mjs"]) {
